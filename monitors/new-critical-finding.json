@@ -1,0 +1,53 @@
+{
+  "type": "monitor",
+  "monitor_type": "doc_level_monitor",
+  "name": "Findings: new critical finding without a case",
+  "enabled": true,
+  "schedule": {
+    "period": {
+      "interval": 1,
+      "unit": "MINUTES"
+    }
+  },
+  "inputs": [
+    {
+      "doc_level_input": {
+        "description": "The case clause stops every edit of wazuh.case from raising the same finding again",
+        "indices": [
+          "wazuh-findings-v5-access-management",
+          "wazuh-findings-v5-applications",
+          "wazuh-findings-v5-cloud-services",
+          "wazuh-findings-v5-network-activity",
+          "wazuh-findings-v5-other",
+          "wazuh-findings-v5-security",
+          "wazuh-findings-v5-system-activity",
+          "wazuh-findings-v5-unclassified"
+        ],
+        "queries": [
+          {
+            "id": "new-critical",
+            "name": "new-critical",
+            "query": "wazuh.rule.level:\"critical\" AND NOT _exists_:wazuh.case.status",
+            "fields": [],
+            "tags": []
+          }
+        ]
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "document_level_trigger": {
+        "name": "New critical finding",
+        "severity": "1",
+        "condition": {
+          "script": {
+            "source": "query[name=new-critical]",
+            "lang": "painless"
+          }
+        },
+        "actions": []
+      }
+    }
+  ]
+}

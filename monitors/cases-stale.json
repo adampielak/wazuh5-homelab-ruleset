@@ -1,0 +1,112 @@
+{
+  "type": "monitor",
+  "monitor_type": "bucket_level_monitor",
+  "name": "Cases: open case without an update for 24 hours",
+  "enabled": true,
+  "schedule": {
+    "period": {
+      "interval": 1,
+      "unit": "HOURS"
+    }
+  },
+  "inputs": [
+    {
+      "search": {
+        "indices": [
+          "wazuh-findings-v5-*"
+        ],
+        "query": {
+          "size": 0,
+          "query": {
+            "bool": {
+              "filter": [
+                {
+                  "terms": {
+                    "wazuh.case.status": [
+                      "active",
+                      "acknowledged"
+                    ]
+                  }
+                },
+                {
+                  "bool": {
+                    "should": [
+                      {
+                        "range": {
+                          "wazuh.case.updated_at": {
+                            "lte": "{{period_end}}||-24h",
+                            "format": "epoch_millis"
+                          }
+                        }
+                      },
+                      {
+                        "bool": {
+                          "must_not": {
+                            "exists": {
+                              "field": "wazuh.case.updated_at"
+                            }
+                          }
+                        }
+                      }
+                    ],
+                    "minimum_should_match": 1
+                  }
+                }
+              ]
+            }
+          },
+          "aggregations": {
+            "by_case": {
+              "composite": {
+                "size": 100,
+                "sources": [
+                  {
+                    "event": {
+                      "terms": {
+                        "field": "event.doc_id"
+                      }
+                    }
+                  },
+                  {
+                    "rule": {
+                      "terms": {
+                        "field": "wazuh.rule.title"
+                      }
+                    }
+                  },
+                  {
+                    "agent": {
+                      "terms": {
+                        "field": "wazuh.agent.name",
+                        "missing_bucket": true
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "bucket_level_trigger": {
+        "name": "Open case gone quiet",
+        "severity": "3",
+        "condition": {
+          "buckets_path": {
+            "n": "_count"
+          },
+          "parent_bucket_path": "by_case",
+          "script": {
+            "source": "params.n >= 1",
+            "lang": "painless"
+          }
+        },
+        "actions": []
+      }
+    }
+  ]
+}

@@ -332,6 +332,16 @@ async function monitor(args: string[]) {
       console.log(`monitor ${body.name}: created ${r._id}`);
     }
   }
+  // All monitors share one alert index. A terms or multi_terms monitor that stores the first alert
+  // maps the bucket key as text, and alerts of composite monitors are then dropped without an error.
+  const index = ".opendistro-alerting-alerts";
+  const r = await api("GET", `/${index}/_mapping`);
+  const key = r.json?.[index]?.mappings?.properties?.agg_alert_content?.properties?.bucket?.properties?.key;
+  if (key?.type)
+    console.error(
+      `warning: ${index} maps agg_alert_content.bucket.key as ${key.type}, so the bucket-level monitors ` +
+        "deployed here store no alerts and send no notifications; see README, Monitors",
+    );
 }
 
 const [cmd, ...rest] = process.argv.slice(2);

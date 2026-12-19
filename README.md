@@ -33,9 +33,15 @@ Rules per integration:
   /etc/ld.so.preload created or changed, PAM configuration changed, SSH authorized_keys changed,
   interactive root shell through sudo, SSH login accepted from a public address.
 
-Monitors (`monitors/`): authentication failures per source address (10 in 10 minutes, any
-integration) and a successful login after failures from the same address (5 failures and a login
-in 30 minutes).
+Monitors (`monitors/`):
+
+| File | Type | Alerts on |
+|---|---|---|
+| `auth-failures-per-source.json` | bucket-level | 10 authentication failures from one address in 10 minutes, any integration |
+| `login-after-failures.json` | bucket-level | 5 failures and a successful login from one address in 30 minutes |
+| `new-critical-finding.json` | doc-level | a new finding with rule level critical that has no case |
+| `cases-unacknowledged.json` | bucket-level | a case with severity high or critical, or priority high or urgent, still `active` 30 minutes after it was opened |
+| `cases-stale.json` | bucket-level | an `active` or `acknowledged` case without an update for 24 hours |
 
 ## Layout
 
@@ -46,8 +52,9 @@ integrations/<name>/decoders/*.yml   engine decoders, one per file
 integrations/<name>/rules/*.yml      Sigma rules, one per file
 tests/<name>/*.yml                   test cases: raw event, expected fields, expected rule titles
 collectors/<name>/                   agent, rsyslog and RouterOS configuration the integration needs
-monitors/*.json                      Alerting monitors for thresholds
+monitors/*.json                      Alerting monitors for thresholds and cases
 scripts/cm.ts                        deploy, promote, test, detectors and monitors
+scripts/cases.ts                     list, open and export cases
 ```
 
 ## Requirements
@@ -79,6 +86,50 @@ bun scripts/cm.ts status             # content per space
 Then set up log collection on the agents from `collectors/<name>/`. A rule produces findings only
 when a detector includes it; `cm.ts detector` creates the detectors with an empty trigger list, so
 add triggers or notification channels in the dashboard if you want alerts sent somewhere.
+
+## Monitors
+
+The monitors have no actions. Add a notification channel to the trigger, or the alerts are visible
+only under **Explore > Alerting**. The Alerting plugin allows 10 monitors by default
+(`plugins.alerting.monitor.max_monitors`).
+
+All bucket-level monitors here group with a `composite` aggregation, like the Wazuh documentation.
+Do not mix them with monitors that group with `terms` or `multi_terms`: every monitor writes to the
+same index, `.opendistro-alerting-alerts`, and the first stored alert decides whether
+`agg_alert_content.bucket.key` is text or an object. Alerts of the other kind are then rejected. The
+monitor reports no error, shows the trigger as met, and sends no notification. The first version of
+`auth-failures-per-source.json` and `login-after-failures.json` (commit a499a2f) used `terms`.
+
+Check an existing installation:
+
+```
+GET .opendistro-alerting-alerts/_mapping/field/agg_alert_content.bucket.key*
+```
+
+A `key` of type `text` means that composite monitors store nothing. The mapping stays after the
+`terms` monitors are changed or deleted; it goes away only with the index, which is a system index
+(admin certificate needed) and holds the current alerts. `cm.ts monitor` prints a warning in this case.
+
+`new-critical-finding.json` lists the data streams one by one because doc-level monitors accept no
+index patterns. Keep its `NOT _exists_:wazuh.case.status` condition: a doc-level monitor evaluates a
+finding again after every change of its case.
+
+## Cases
+
+In Wazuh 5 a case is the `wazuh.case` object inside one finding document. `scripts/cases.ts` covers
+what the dashboard does not: the list across all findings regardless of the time picker, one case
+text for many findings, and an export that outlives the findings retention.
+
+```bash
+bun scripts/cases.ts list --status active,acknowledged
+bun scripts/cases.ts set --query 'wazuh.rule.title:"Example rule" AND wazuh.agent.name:agent-01' \
+  --status error --severity low --title "Known backup job" --comment "Expected, see change 1234"
+bun scripts/cases.ts export closed-cases.ndjson
+```
+
+`set` is a dry run until `--apply` is given, skips findings that already have a case and sends at
+most 10 findings per request, the default limit of the endpoint. `export` writes whole findings to a
+new file with mode 0600.
 
 ## Tests
 
