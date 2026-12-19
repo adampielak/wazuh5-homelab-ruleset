@@ -38,7 +38,7 @@ Monitors (`monitors/`):
 | File | Type | Alerts on |
 |---|---|---|
 | `auth-failures-per-source.json` | bucket-level | 10 authentication failures from one address in 10 minutes, any integration |
-| `login-after-failures.json` | bucket-level | 5 failures and a successful login from one address in 30 minutes |
+| `login-after-failures.json` | bucket-level | 5 failures and a successful login from one address in 30 minutes, in any order |
 | `new-critical-finding.json` | doc-level | a new finding with rule level critical that has no case |
 | `cases-unacknowledged.json` | bucket-level | a case with severity high or critical, or priority high or urgent, still `active` 30 minutes after it was opened |
 | `cases-stale.json` | bucket-level | an `active` or `acknowledged` case without an update for 24 hours |
@@ -55,6 +55,7 @@ collectors/<name>/                   agent, rsyslog and RouterOS configuration t
 monitors/*.json                      Alerting monitors for thresholds and cases
 scripts/cm.ts                        deploy, promote, test, detectors and monitors
 scripts/cases.ts                     list, open and export cases
+reproducers/*.ts                     scripts that show the Wazuh and Alerting problems described below
 ```
 
 ## Requirements
@@ -108,11 +109,15 @@ GET .opendistro-alerting-alerts/_mapping/field/agg_alert_content.bucket.key*
 
 A `key` of type `text` means that composite monitors store nothing. The mapping stays after the
 `terms` monitors are changed or deleted; it goes away only with the index, which is a system index
-(admin certificate needed) and holds the current alerts. `cm.ts monitor` prints a warning in this case.
+(admin certificate needed) and holds the current alerts. `cm.ts monitor` checks the
+mapping first and prints a warning in this case.
 
 `new-critical-finding.json` lists the data streams one by one because doc-level monitors accept no
 index patterns. Keep its `NOT _exists_:wazuh.case.status` condition: a doc-level monitor evaluates a
 finding again after every change of its case.
+
+`login-after-failures.json` counts both kinds of events in one window and does not compare their times,
+so five failures after a successful login raise the same alert.
 
 ## Cases
 
@@ -139,6 +144,10 @@ through the Content Manager logtest API on the test space. Files with `decode_sp
 decode the event with the Wazuh standard space first and then evaluate this integration's rules on
 the result, which is how `linux-homelab` is tested against the vendor decoders.
 
+`bun test` needs no installation. It checks the monitors and rules for the mistakes listed in this file
+(a `terms` aggregation, a doc-level query without the case condition, a space in `|re`, a rule without
+a matching test) and runs `cases.ts` against a fake indexer. It does not evaluate decoders or rules.
+
 All examples use documentation addresses (RFC 5737) and made-up names.
 
 ## Known limits of Wazuh 5.0.0
@@ -151,6 +160,7 @@ All examples use documentation addresses (RFC 5737) and made-up names.
   (`dynamic: strict_allow_templates`), so decoders map to existing fields only.
 - Events that reach the manager before it loads newly promoted content are decoded by the old
   version.
+- The Alerting and case problems have runnable scripts in [reproducers/](reproducers/README.md).
 - FIM watches a path in real time only if it exists; a listed file that is created later is
   reported by the next scheduled scan.
 

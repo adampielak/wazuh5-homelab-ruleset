@@ -314,6 +314,7 @@ async function detector(args: string[]) {
 
 /** Create or update the Alerting monitors in monitors/*.json, matched by name. */
 async function monitor(args: string[]) {
+  await alertMapping();
   const dir = join(ROOT, "monitors");
   const files = args.length ? args : readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
   for (const f of files) {
@@ -332,15 +333,25 @@ async function monitor(args: string[]) {
       console.log(`monitor ${body.name}: created ${r._id}`);
     }
   }
-  // All monitors share one alert index. A terms or multi_terms monitor that stores the first alert
-  // maps the bucket key as text, and alerts of composite monitors are then dropped without an error.
+}
+
+/**
+ * All monitors share one alert index. A terms or multi_terms monitor that stores the first alert
+ * maps the bucket key as text, and alerts of composite monitors are then dropped without an error.
+ */
+async function alertMapping() {
   const index = ".opendistro-alerting-alerts";
   const r = await api("GET", `/${index}/_mapping`);
+  if (r.status === 404) return; // no alert stored yet
+  if (r.status !== 200) {
+    console.error(`warning: cannot read the mapping of ${index} (${r.status}), so it is unknown whether alerts will be stored; see README, Monitors`);
+    return;
+  }
   const key = r.json?.[index]?.mappings?.properties?.agg_alert_content?.properties?.bucket?.properties?.key;
   if (key?.type)
     console.error(
       `warning: ${index} maps agg_alert_content.bucket.key as ${key.type}, so the bucket-level monitors ` +
-        "deployed here store no alerts and send no notifications; see README, Monitors",
+        "of this repository store no alerts and send no notifications; see README, Monitors",
     );
 }
 
