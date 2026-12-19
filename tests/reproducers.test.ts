@@ -45,13 +45,21 @@ test.each([
 });
 
 test.each<[string, Reply, number]>([
-  ["removed", { status: 200, body: { acknowledged: true } }, 0],
+  ["index removed", { status: 200, body: { acknowledged: true } }, 0],
+  ["document removed", { status: 200, body: { _id: "x", _version: 2, result: "deleted" } }, 0],
+  ["monitor removed", { status: 200, body: { _id: "x", _version: 2 } }, 0],
+  ["channel removed", { status: 200, body: { delete_response_list: { x: "OK" } } }, 0],
+  ["delete by query finished", { status: 200, body: { deleted: 1, timed_out: false, version_conflicts: 0, failures: [] } }, 0],
+  ["index removal not acknowledged", { status: 200, body: { acknowledged: false } }, 1],
+  ["channel kept", { status: 200, body: { delete_response_list: { x: "FORBIDDEN" } } }, 1],
+  ["an empty 200", { status: 200, body: {} }, 1],
+  ["404 for an unknown route", { status: 404, body: { error: { type: "resource_not_found_exception" } } }, 1],
   ["document already gone", { status: 404, body: { result: "not_found" } }, 0],
   ["index already gone", { status: 404, body: { error: { type: "index_not_found_exception" } } }, 0],
   ["404 from something else", { status: 404, body: "not found" }, 1],
   ["forbidden", { status: 403, body: {} }, 1],
   ["server error", { status: 500, body: {} }, 1],
-  ["delete by query left documents", { status: 200, body: { version_conflicts: 1, failures: [] } }, 1],
+  ["delete by query left documents", { status: 200, body: { deleted: 1, timed_out: false, version_conflicts: 1, failures: [] } }, 1],
 ])("cleanup: %s", async (_, reply, left) => {
   expect(await remove(async () => reply, "DELETE", "/x")).toHaveLength(left);
 });

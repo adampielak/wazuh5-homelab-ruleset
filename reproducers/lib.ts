@@ -75,15 +75,26 @@ export async function wazuhIndexer(): Promise<Client> {
 const undos: (() => Promise<void>)[] = [];
 const leftovers: string[] = [];
 
+/** Only an answer that confirms the removal counts: a 404 or a 200 of another kind says nothing about the object. */
+function removed({ status, body: b }: Reply): boolean {
+  if (status === 404) return b?.result === "not_found" || b?.error?.type === "index_not_found_exception";
+  if (status !== 200 || !b) return false;
+  const notifications = Object.values(b.delete_response_list ?? {});
+  return (
+    b.acknowledged === true || // index
+    b.result === "deleted" || // document
+    (typeof b._id === "string" && typeof b._version === "number" && b.result === undefined) || // monitor
+    (notifications.length > 0 && notifications.every((s) => s === "OK")) ||
+    (typeof b.deleted === "number" && b.timed_out === false && b.version_conflicts === 0 && b.failures?.length === 0) // delete by query
+  );
+}
+
 /** Remove something now. A failure does not stop the run, but the script then exits with 3. */
 export async function remove(api: Client, method: string, path: string, body?: unknown): Promise<string[]> {
   const before = leftovers.length;
   try {
     const r = await api(method, path, body);
-    const gone = r.status === 404 && (r.body?.result === "not_found" || Boolean(r.body?.error?.type));
-    const partial = r.body?.failures?.length || r.body?.version_conflicts || r.body?.timed_out;
-    if (!gone && (r.status < 200 || r.status >= 300 || partial))
-      leftovers.push(`${method} ${path} -> ${r.status}: ${JSON.stringify(r.body).slice(0, 300)}`);
+    if (!removed(r)) leftovers.push(`${method} ${path} -> ${r.status}: ${JSON.stringify(r.body).slice(0, 300)}`);
   } catch (e) {
     leftovers.push(`${method} ${path} -> ${(e as Error).message}`);
   }
