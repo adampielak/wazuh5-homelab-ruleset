@@ -11,7 +11,8 @@ on synthetic data. A run prints every step with the expected and the observed va
 | `active-response-case-edit.ts` | an Active Response monitor creates no request for a finding that has a case, and reports no error | Wazuh 5.0.0 |
 
 Exit codes: `0` the behavior is as described, `1` it is different (for example fixed in a newer
-version), `2` nothing was tested because the environment does not fit or a request failed.
+version), `2` nothing was tested because the environment does not fit or a request failed,
+`3` the cleanup was incomplete; the script lists what to remove by hand.
 
 ## On OpenSearch
 

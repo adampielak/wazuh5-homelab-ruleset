@@ -9,7 +9,7 @@
  * Needs a throwaway OpenSearch: the alert index is deleted between the runs.
  * Usage: OPENSEARCH_URL=http://127.0.0.1:9200 bun reproducers/alerting-bucket-key.ts
  */
-import { check, must, reproduce, throwawayOpenSearch, type Client, type Doc } from "./lib";
+import { check, must, remove, reproduce, throwawayOpenSearch, type Client, type Doc } from "./lib";
 
 const INDEX = "repro-bucket-key-events";
 const ALERTS = ".opendistro-alerting-alerts";
@@ -61,8 +61,8 @@ async function run(api: Client, groupings: string[]) {
     }
     return result;
   } finally {
-    for (const id of ids) await api("DELETE", `/_plugins/_alerting/monitors/${id}`);
-    await api("DELETE", `/${ALERTS}`);
+    for (const id of ids) await remove(api, "DELETE", `/_plugins/_alerting/monitors/${id}`);
+    await remove(api, "DELETE", `/${ALERTS}`);
   }
 }
 
@@ -77,6 +77,6 @@ await reproduce(async () => {
     check("composite first", await run(api, ["composite", "terms"]), [row("composite", 1), row("terms", 0)]);
     check("composite only", await run(api, ["composite", "composite"]), [row("composite", 1), row("composite", 1)]);
   } finally {
-    await api("DELETE", `/${INDEX}`);
+    await remove(api, "DELETE", `/${INDEX}`);
   }
 });

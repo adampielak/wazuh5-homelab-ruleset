@@ -45,9 +45,12 @@ export async function throwawayOpenSearch(): Promise<Client> {
   const indices: Doc[] = await must(api, "GET", "/_cat/indices?format=json&expand_wildcards=all&h=index");
   const foreign = indices.map((i) => i.index as string).filter((i) => i.includes("wazuh") || i === ".opendistro-alerting-alerts");
   if (foreign.length) throw new Refused(`not a throwaway cluster, found: ${foreign.slice(0, 5).join(", ")}`);
+  // without a monitor index this is 200 with no hits, so any other answer means an unknown state
   const monitors = await api("POST", "/_plugins/_alerting/monitors/_search", { size: 0, query: { match_all: {} } });
-  // 404: the monitor index does not exist yet
-  if (monitors.status !== 404 && monitors.body.hits?.total?.value !== 0) throw new Refused("the cluster has monitors");
+  const { hits, timed_out, _shards } = monitors.body ?? {};
+  if (monitors.status !== 200 || timed_out !== false || _shards?.failed !== 0 || typeof hits?.total?.value !== "number")
+    throw new Refused(`cannot tell whether the cluster has monitors: HTTP ${monitors.status}`);
+  if (hits.total.value !== 0) throw new Refused("the cluster has monitors");
   return api;
 }
 
@@ -69,6 +72,29 @@ export async function wazuhIndexer(): Promise<Client> {
   return api;
 }
 
+const undos: (() => Promise<void>)[] = [];
+const leftovers: string[] = [];
+
+/** Remove something now. A failure does not stop the run, but the script then exits with 3. */
+export async function remove(api: Client, method: string, path: string, body?: unknown): Promise<string[]> {
+  const before = leftovers.length;
+  try {
+    const r = await api(method, path, body);
+    const gone = r.status === 404 && (r.body?.result === "not_found" || Boolean(r.body?.error?.type));
+    const partial = r.body?.failures?.length || r.body?.version_conflicts || r.body?.timed_out;
+    if (!gone && (r.status < 200 || r.status >= 300 || partial))
+      leftovers.push(`${method} ${path} -> ${r.status}: ${JSON.stringify(r.body).slice(0, 300)}`);
+  } catch (e) {
+    leftovers.push(`${method} ${path} -> ${(e as Error).message}`);
+  }
+  return leftovers.slice(before);
+}
+
+/** Remove something when the script ends, also after an error. The last one registered goes first. */
+export function removeAtEnd(api: Client, method: string, path: string, body?: unknown) {
+  undos.unshift(async () => void (await remove(api, method, path, body)));
+}
+
 const different: string[] = [];
 
 /** Compare one observation with the documented behaviour. */
@@ -78,23 +104,30 @@ export function check(what: string, actual: unknown, expected: unknown) {
   if (!ok) different.push(what);
 }
 
-/** Exit 0: reproduced as described. 1: different behaviour. 2: nothing was tested. */
+/** Exit 0: reproduced as described. 1: different behaviour. 2: nothing was tested. 3: something was not removed. */
 export async function reproduce(body: () => Promise<void>) {
+  let failed = false;
   try {
     await body();
   } catch (e) {
     console.error(`${e instanceof Refused ? "refused" : "error"}: ${(e as Error).message}`);
-    process.exit(2);
+    failed = true;
   }
+  for (const undo of undos) await undo();
+  if (leftovers.length) {
+    console.error(`cleanup incomplete, remove by hand:\n${leftovers.join("\n")}`);
+    process.exit(3);
+  }
+  if (failed) process.exit(2);
   console.log(different.length ? `\nbehaviour differs in ${different.length} point(s)` : "\nreproduced as described");
   process.exit(different.length ? 1 : 0);
 }
 
 export const sleep = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1000));
 
-/** One synthetic finding in wazuh-findings-v5-other, written the way a detector writes it. */
+/** One synthetic finding in wazuh-findings-v5-other, written the way a detector writes it, removed at the end. */
 export async function syntheticFinding(api: Client, id: string) {
-  await must(api, "PUT", `/wazuh-findings-v5-other/_create/${id}?refresh=true`, {
+  const created = await must(api, "PUT", `/wazuh-findings-v5-other/_create/${id}?refresh=true`, {
     "@timestamp": new Date().toISOString(),
     event: { doc_id: `${id}-event` },
     source: { ip: "192.0.2.10" },
@@ -104,13 +137,13 @@ export async function syntheticFinding(api: Client, id: string) {
       rule: { id, title: "Synthetic finding of a reproducer", level: "informational" },
     },
   });
+  const index: string = created._index;
+  removeAtEnd(api, "DELETE", `/${index}/_doc/${id}?refresh=true`);
   const hit = async () => {
     const r = await must(api, "POST", "/wazuh-findings-v5-other/_search", { query: { ids: { values: [id] } } });
     return r.hits.hits[0];
   };
-  const index: string = (await hit())._index;
   return {
-    index,
     read: async () => (await hit())._source.wazuh.case,
     /** The endpoint the dashboard uses. Returns the status of the item, not of the request. */
     updateCase: async (body: Doc) => {
@@ -123,6 +156,5 @@ export async function syntheticFinding(api: Client, id: string) {
     /** The change that Clean case makes: the whole object goes. */
     removeCase: () =>
       must(api, "POST", `/${index}/_update/${id}?refresh=true`, { script: { lang: "painless", source: "ctx._source.wazuh.remove('case')" } }),
-    remove: () => api("DELETE", `/${index}/_doc/${id}?refresh=true`),
   };
 }

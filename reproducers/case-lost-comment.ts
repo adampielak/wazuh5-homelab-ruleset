@@ -15,20 +15,16 @@ import { check, reproduce, syntheticFinding, wazuhIndexer, type Doc } from "./li
 await reproduce(async () => {
   const api = await wazuhIndexer();
   const finding = await syntheticFinding(api, `reproducer-comment-${Date.now()}`);
-  try {
-    const now = new Date().toISOString();
-    const comment = (author: string) => ({ author, comment: `note from ${author}`, created_at: now, updated_at: now });
-    const authors = (c: Doc) => c.comments.map((x: Doc) => x.author);
+  const now = new Date().toISOString();
+  const comment = (author: string) => ({ author, comment: `note from ${author}`, created_at: now, updated_at: now });
+  const authors = (c: Doc) => c.comments.map((x: Doc) => x.author);
 
-    check("case opened", await finding.updateCase({ title: "Synthetic", status: "active", severity: "low", comments: [comment("first")] }), 200);
+  check("case opened", await finding.updateCase({ title: "Synthetic", status: "active", severity: "low", comments: [comment("first")] }), 200);
 
-    const seenByAnna = await finding.read();
-    const seenByPiotr = await finding.read();
-    check("anna saves", await finding.updateCase({ comments: [...seenByAnna.comments, comment("anna")] }), 200);
-    check("stored comments", authors(await finding.read()), ["first", "anna"]);
-    check("piotr saves the case opened before that", await finding.updateCase({ comments: [...seenByPiotr.comments, comment("piotr")] }), 200);
-    check("stored comments, anna's is gone", authors(await finding.read()), ["first", "piotr"]);
-  } finally {
-    await finding.remove();
-  }
+  const seenByAnna = await finding.read();
+  const seenByPiotr = await finding.read();
+  check("anna saves", await finding.updateCase({ comments: [...seenByAnna.comments, comment("anna")] }), 200);
+  check("stored comments", authors(await finding.read()), ["first", "anna"]);
+  check("piotr saves the case opened before that", await finding.updateCase({ comments: [...seenByPiotr.comments, comment("piotr")] }), 200);
+  check("stored comments, anna's is gone", authors(await finding.read()), ["first", "piotr"]);
 });

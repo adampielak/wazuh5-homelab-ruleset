@@ -10,7 +10,7 @@
  * The documents only copy the shape of a finding, so a throwaway OpenSearch is enough.
  * Usage: OPENSEARCH_URL=http://127.0.0.1:9200 bun reproducers/doc-level-refire.ts
  */
-import { check, must, reproduce, throwawayOpenSearch } from "./lib";
+import { check, must, removeAtEnd, reproduce, throwawayOpenSearch } from "./lib";
 
 const INDEX = "repro-refire-findings";
 const keyword = { type: "keyword" };
@@ -37,43 +37,40 @@ const monitor = (name: string, query: string) => ({
 await reproduce(async () => {
   const api = await throwawayOpenSearch();
   const ids: Record<string, string> = {};
-  try {
-    await must(api, "PUT", `/${INDEX}`, {
-      settings: { number_of_shards: 1, number_of_replicas: 0 },
-      mappings: { properties: { wazuh: { properties: { rule: { properties: { level: keyword } }, case: { properties: { status: keyword } } } } } },
-    });
-    const level = 'wazuh.rule.level:"critical"';
-    for (const [name, query] of [["plain", level], ["guarded", `${level} AND NOT _exists_:wazuh.case.status`]])
-      ids[name] = (await must(api, "POST", "/_plugins/_alerting/monitors", monitor(`repro ${name}`, query)))._id;
-
-    const alerts = async () => {
-      const total: Record<string, number> = {};
-      for (const [name, id] of Object.entries(ids)) {
-        await must(api, "POST", `/_plugins/_alerting/monitors/${id}/_execute?dryrun=false`);
-        total[name] = (await must(api, "GET", `/_plugins/_alerting/monitors/alerts?monitorId=${id}`)).totalAlerts;
-      }
-      return total;
-    };
-    const finding = { wazuh: { rule: { level: "critical" } } };
-    const withCase = (status: string) => ({ wazuh: { ...finding.wazuh, case: { status } } });
-    const write = (id: string, doc: unknown) => must(api, "PUT", `/${INDEX}/_doc/${id}?refresh=true`, doc);
-
-    check("no finding yet", await alerts(), { plain: 0, guarded: 0 });
-    await write("f1", finding);
-    check("new finding", await alerts(), { plain: 1, guarded: 1 });
-    check("monitor runs again, nothing changed", await alerts(), { plain: 1, guarded: 1 });
-    await write("f1", withCase("active"));
-    check("case opened", await alerts(), { plain: 2, guarded: 1 });
-    await write("f1", withCase("acknowledged"));
-    check("case status changed", await alerts(), { plain: 3, guarded: 1 });
-    await write("f1", finding);
-    check("case removed (Clean case)", await alerts(), { plain: 4, guarded: 2 });
-    await write("f2", finding);
-    await write("f2", withCase("active"));
-    check("second finding, case opened before the monitor ran", await alerts(), { plain: 5, guarded: 2 });
-  } finally {
-    for (const id of Object.values(ids)) await api("DELETE", `/_plugins/_alerting/monitors/${id}`);
-    for (const i of [INDEX, ".opendistro-alerting-alerts", ".opensearch-alerting-finding*", ".opensearch-alerting-queries*"])
-      await api("DELETE", `/${i}`);
+  for (const i of [INDEX, ".opendistro-alerting-alerts", ".opensearch-alerting-finding*", ".opensearch-alerting-queries*"]) removeAtEnd(api, "DELETE", `/${i}`);
+  await must(api, "PUT", `/${INDEX}`, {
+    settings: { number_of_shards: 1, number_of_replicas: 0 },
+    mappings: { properties: { wazuh: { properties: { rule: { properties: { level: keyword } }, case: { properties: { status: keyword } } } } } },
+  });
+  const level = 'wazuh.rule.level:"critical"';
+  for (const [name, query] of [["plain", level], ["guarded", `${level} AND NOT _exists_:wazuh.case.status`]]) {
+    ids[name] = (await must(api, "POST", "/_plugins/_alerting/monitors", monitor(`repro ${name}`, query)))._id;
+    removeAtEnd(api, "DELETE", `/_plugins/_alerting/monitors/${ids[name]}`);
   }
+
+  const alerts = async () => {
+    const total: Record<string, number> = {};
+    for (const [name, id] of Object.entries(ids)) {
+      await must(api, "POST", `/_plugins/_alerting/monitors/${id}/_execute?dryrun=false`);
+      total[name] = (await must(api, "GET", `/_plugins/_alerting/monitors/alerts?monitorId=${id}`)).totalAlerts;
+    }
+    return total;
+  };
+  const finding = { wazuh: { rule: { level: "critical" } } };
+  const withCase = (status: string) => ({ wazuh: { ...finding.wazuh, case: { status } } });
+  const write = (id: string, doc: unknown) => must(api, "PUT", `/${INDEX}/_doc/${id}?refresh=true`, doc);
+
+  check("no finding yet", await alerts(), { plain: 0, guarded: 0 });
+  await write("f1", finding);
+  check("new finding", await alerts(), { plain: 1, guarded: 1 });
+  check("monitor runs again, nothing changed", await alerts(), { plain: 1, guarded: 1 });
+  await write("f1", withCase("active"));
+  check("case opened", await alerts(), { plain: 2, guarded: 1 });
+  await write("f1", withCase("acknowledged"));
+  check("case status changed", await alerts(), { plain: 3, guarded: 1 });
+  await write("f1", finding);
+  check("case removed (Clean case)", await alerts(), { plain: 4, guarded: 2 });
+  await write("f2", finding);
+  await write("f2", withCase("active"));
+  check("second finding, case opened before the monitor ran", await alerts(), { plain: 5, guarded: 2 });
 });
