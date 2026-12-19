@@ -1,0 +1,44 @@
+metadata:
+  title: Linux PAM configuration created or modified - {{file.path}} on {{wazuh.agent.name}}
+  author: wazuh.blog
+  description: >-
+    File integrity monitoring saw a file in /etc/pam.d created or changed. One added line with
+    pam_exec or a foreign module can accept any password or log every password typed for sudo, su
+    and SSH. Package upgrades and pam-auth-update rewrite these files too; check the diff.
+  references:
+    - https://documentation.wazuh.com/5.0/user-manual/capabilities/file-integrity/index.html
+    - https://man7.org/linux/man-pages/man5/pam.d.5.html
+    - https://attack.mitre.org/techniques/T1556/003/
+status: experimental
+level: high
+enabled: true
+logsource:
+  product: linux-homelab
+  category: file_event
+detection:
+  selection:
+    wazuh.integration.name: wazuh-fim
+    event.action:
+      - created
+      - modified
+    file.path|startswith: /etc/pam.d/
+  condition: selection
+falsepositives:
+  - Package upgrades (libpam-runtime, sssd, fprintd) and pam-auth-update
+tags:
+  - attack.credential-access
+  - attack.defense-evasion
+  - attack.persistence
+  - attack.t1556.003
+mitre:
+  tactic:
+    id: [TA0006, TA0005, TA0003]
+    name: [Credential Access, Defense Evasion, Persistence]
+  technique:
+    id: [T1556]
+    name: [Modify Authentication Process]
+  subtechnique:
+    id: [T1556.003]
+    name: [Pluggable Authentication Modules]
+compliance:
+  nist_800_53: [IA-2, CM-5]

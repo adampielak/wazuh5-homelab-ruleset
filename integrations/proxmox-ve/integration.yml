@@ -1,0 +1,9 @@
+metadata:
+  title: proxmox-ve
+  author: wazuh.blog
+  description: Proxmox VE 8 and 9 node logs (pvedaemon, pveproxy, pvescheduler, qm, pct, vzdump) read by a Wazuh agent from journald.
+  references:
+    - https://pve.proxmox.com/pve-docs/pve-admin-guide.html
+    - https://documentation.wazuh.com/5.0/user-manual/reference/ossec-conf/localfile.html
+category: system-activity
+enabled: true

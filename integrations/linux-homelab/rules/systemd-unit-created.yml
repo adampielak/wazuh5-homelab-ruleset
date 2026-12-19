@@ -1,0 +1,52 @@
+metadata:
+  title: Linux systemd unit created in /etc - {{file.path}} on {{wazuh.agent.name}}
+  author: wazuh.blog
+  description: >-
+    File integrity monitoring saw a new .service or .timer file in /etc/systemd/system or
+    /etc/systemd/user. Packages install their units under /usr/lib/systemd, so a unit file written
+    to /etc is either an administrator override or a persistence mechanism that runs at every boot
+    or on a schedule. Enabling an existing unit only adds a symlink under a .wants directory and is
+    not matched here.
+  references:
+    - https://documentation.wazuh.com/5.0/user-manual/capabilities/file-integrity/index.html
+    - https://man7.org/linux/man-pages/man5/systemd.unit.5.html
+    - https://attack.mitre.org/techniques/T1543/002/
+    - https://attack.mitre.org/techniques/T1053/006/
+status: experimental
+level: medium
+enabled: true
+logsource:
+  product: linux-homelab
+  category: file_event
+detection:
+  selection_source:
+    wazuh.integration.name: wazuh-fim
+    event.action: created
+  selection_dir:
+    file.path|startswith:
+      - /etc/systemd/system/
+      - /etc/systemd/user/
+  selection_type:
+    file.path|endswith:
+      - .service
+      - .timer
+  condition: selection_source and selection_dir and selection_type
+falsepositives:
+  - Units written by hand or by configuration management for local services
+tags:
+  - attack.persistence
+  - attack.privilege-escalation
+  - attack.t1543.002
+  - attack.t1053.006
+mitre:
+  tactic:
+    id: [TA0003, TA0004]
+    name: [Persistence, Privilege Escalation]
+  technique:
+    id: [T1543, T1053]
+    name: [Create or Modify System Process, Scheduled Task/Job]
+  subtechnique:
+    id: [T1543.002, T1053.006]
+    name: [Systemd Service, Systemd Timers]
+compliance:
+  nist_800_53: [CM-5, SI-7]

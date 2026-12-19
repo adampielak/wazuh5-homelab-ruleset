@@ -1,0 +1,41 @@
+metadata:
+  title: Proxmox VE hookscript or QEMU args set - VM {{orchestrator.resource.id}} by {{user.id}}
+  author: wazuh.blog
+  description: >-
+    A guest got a hookscript or raw QEMU arguments. A hookscript runs as root on the node at every guest
+    start and stop; args passes options straight to the QEMU process. Both run code on the hypervisor,
+    not in the guest, and both survive reboots. Containers log no line for configuration changes
+    (only disk resizes and volume moves), so this rule covers virtual machines only.
+  references:
+    - https://pve.proxmox.com/pve-docs/pve-admin-guide.html
+    - https://pve.proxmox.com/pve-docs/qm.1.html
+    - https://attack.mitre.org/techniques/T1546/
+status: experimental
+level: high
+enabled: true
+logsource:
+  product: proxmox-ve
+  category: configuration
+detection:
+  selection:
+    event.dataset: proxmox.ve
+    event.action: config-modified
+    process.command_line|contains:
+      - '-hookscript '
+      - '-args '
+  condition: selection
+falsepositives:
+  - Planned hookscripts (backup or GPU passthrough helpers)
+tags:
+  - attack.persistence
+  - attack.privilege-escalation
+  - attack.t1546
+mitre:
+  tactic:
+    id: [TA0003, TA0004]
+    name: [Persistence, Privilege Escalation]
+  technique:
+    id: [T1546]
+    name: [Event Triggered Execution]
+compliance:
+  nist_800_53: [CM-3]

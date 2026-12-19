@@ -1,0 +1,57 @@
+# sudo and sshd lines as the agent reads them from journald (shapes from Ubuntu 24.04, sudo 1.9.15),
+# decoded by the standard space (system-auth), then evaluated against the linux-homelab rules.
+decode_space: standard
+location: journald
+cases:
+  - name: sudo -i
+    event: "Dec 19 13:02:56 agent-01 sudo[1178712]:     admin : PWD=/root ; USER=root ; COMMAND=/bin/bash"
+    expect:
+      event.action: sudo
+      user.name: admin
+      user.effective.name: root
+      process.command_line: /bin/bash
+    rules:
+      - "Linux interactive root shell through sudo - {{user.name}} on {{wazuh.agent.name}}"
+  - name: sudo su -
+    event: "Dec 19 13:02:56 agent-01 sudo[1178720]:     admin : PWD=/home/admin ; USER=root ; COMMAND=/usr/bin/su -"
+    expect:
+      process.command_line: /usr/bin/su -
+    rules:
+      - "Linux interactive root shell through sudo - {{user.name}} on {{wazuh.agent.name}}"
+  - name: sudo bash
+    event: "Dec 19 13:02:56 agent-01 sudo[1178730]:     admin : PWD=/home/admin ; USER=root ; COMMAND=/usr/bin/bash"
+    rules:
+      - "Linux interactive root shell through sudo - {{user.name}} on {{wazuh.agent.name}}"
+  - name: sudo running a command is not a shell
+    event: "Dec 19 13:03:10 agent-01 sudo[1178741]:     admin : PWD=/home/admin ; USER=root ; COMMAND=/usr/bin/systemctl restart nginx"
+    expect:
+      process.command_line: /usr/bin/systemctl restart nginx
+    rules: []
+  - name: sudo bash with a script is not an interactive shell
+    event: "Dec 19 13:03:12 agent-01 sudo[1178745]:     admin : PWD=/home/admin ; USER=root ; COMMAND=/usr/bin/bash /home/admin/deploy.sh"
+    rules: []
+  - name: sudo shell as another user is not root
+    event: "Dec 19 13:03:15 agent-01 sudo[1178750]:     admin : PWD=/home/admin ; USER=postgres ; COMMAND=/bin/bash"
+    expect:
+      user.effective.name: postgres
+    rules: []
+  - name: SSH key login from a public address (OpenSSH 9.8+ sshd-session)
+    event: "Dec 19 13:05:01 agent-01 sshd-session[2201]: Accepted publickey for admin from 198.51.100.23 port 51234 ssh2: ED25519 SHA256:Qm9ndXNLZXlGb3JUZXN0aW5nT25seTAwMDAwMDAwMDA"
+    expect:
+      event.action: logged-in
+      source.ip: 198.51.100.23
+      process.name: sshd-session
+    rules:
+      - "Linux SSH login accepted from a public IP address - {{user.name}} from {{source.ip}} on {{wazuh.agent.name}}"
+  - name: SSH password login from a public address (sshd)
+    event: "Dec 19 13:05:30 agent-01 sshd[2210]: Accepted password for root from 203.0.113.7 port 40022 ssh2"
+    expect:
+      user.name: root
+    rules:
+      - "Linux SSH login accepted from a public IP address - {{user.name}} from {{source.ip}} on {{wazuh.agent.name}}"
+  - name: SSH login from the LAN
+    event: "Dec 19 13:06:00 agent-01 sshd[2215]: Accepted publickey for admin from 192.168.1.20 port 51240 ssh2: ED25519 SHA256:Qm9ndXNLZXlGb3JUZXN0aW5nT25seTAwMDAwMDAwMDA"
+    rules: []
+  - name: failed SSH password from a public address is not a login
+    event: "Dec 19 13:06:20 agent-01 sshd[2220]: Failed password for root from 203.0.113.7 port 40030 ssh2"
+    rules: []

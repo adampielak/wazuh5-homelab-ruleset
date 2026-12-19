@@ -1,0 +1,45 @@
+metadata:
+  title: Linux SSH authorized_keys created or modified - {{file.path}} on {{wazuh.agent.name}}
+  author: wazuh.blog
+  description: >-
+    File integrity monitoring saw an authorized_keys file created or changed. A key added there
+    opens SSH for that account without a password and outlives a password reset. The agent watches
+    /root/.ssh and /home/*/.ssh only with the syscheck block in collectors/linux-homelab/agent.conf; the default
+    configuration does not cover them.
+  references:
+    - https://documentation.wazuh.com/5.0/user-manual/capabilities/file-integrity/index.html
+    - https://man.openbsd.org/sshd.8#AUTHORIZED_KEYS_FILE_FORMAT
+    - https://attack.mitre.org/techniques/T1098/004/
+status: experimental
+level: medium
+enabled: true
+logsource:
+  product: linux-homelab
+  category: file_event
+detection:
+  selection:
+    wazuh.integration.name: wazuh-fim
+    event.action:
+      - created
+      - modified
+    file.path|endswith:
+      - /.ssh/authorized_keys
+      - /.ssh/authorized_keys2
+  condition: selection
+falsepositives:
+  - Users adding their own keys, cloud-init and provisioning on first boot
+tags:
+  - attack.persistence
+  - attack.t1098.004
+mitre:
+  tactic:
+    id: [TA0003]
+    name: [Persistence]
+  technique:
+    id: [T1098]
+    name: [Account Manipulation]
+  subtechnique:
+    id: [T1098.004]
+    name: [SSH Authorized Keys]
+compliance:
+  nist_800_53: [AC-2, IA-2]

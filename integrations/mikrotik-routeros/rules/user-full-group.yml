@@ -1,0 +1,39 @@
+metadata:
+  title: RouterOS user created or moved to the full group - {{user.target.name}}
+  author: wazuh.blog
+  description: >-
+    A RouterOS user was created in, or moved to, the built-in full group, which has every policy
+    including write, policy and sensitive. An extra full account is a common way to keep access to a
+    router after the original credentials change.
+  references:
+    - https://manual.mikrotik.com/docs/diagnostics-monitoring-and-troubleshooting/log/
+    - https://attack.mitre.org/techniques/T1098/
+status: experimental
+level: high
+enabled: true
+logsource:
+  product: mikrotik-routeros
+  category: iam
+detection:
+  selection:
+    event.dataset: mikrotik.routeros
+    event.action:
+      - user-created
+      - user-modified
+    process.command_line|contains: group=full
+  condition: selection
+falsepositives:
+  - A new administrator account created on purpose
+tags:
+  - attack.persistence
+  - attack.privilege-escalation
+  - attack.t1098
+mitre:
+  tactic:
+    id: [TA0003, TA0004]
+    name: [Persistence, Privilege Escalation]
+  technique:
+    id: [T1098]
+    name: [Account Manipulation]
+compliance:
+  nist_800_53: [AC-2, AC-6]

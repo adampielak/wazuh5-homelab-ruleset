@@ -1,0 +1,54 @@
+metadata:
+  title: Linux SSH login accepted from a public IP address - {{user.name}} from {{source.ip}} on {{wazuh.agent.name}}
+  author: wazuh.blog
+  description: >-
+    sshd accepted a login (password, public key or keyboard-interactive) from an address outside
+    the private, loopback, link-local and CGNAT ranges. In a homelab SSH is normally reached from the
+    LAN or through a VPN, so a successful login from the internet means the port is exposed or a
+    port forward exists.
+  references:
+    - https://man.openbsd.org/sshd.8
+    - https://attack.mitre.org/techniques/T1133/
+    - https://attack.mitre.org/techniques/T1078/
+status: experimental
+level: high
+enabled: true
+logsource:
+  product: linux-homelab
+  service: sshd
+  category: authentication
+detection:
+  selection:
+    wazuh.integration.name: system-auth
+    event.action: logged-in
+    process.name:
+      - sshd
+      - sshd-session
+  filter_private:
+    source.ip|cidr:
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+      - 100.64.0.0/10
+      - 127.0.0.0/8
+      - 169.254.0.0/16
+      - fc00::/7
+      - fe80::/10
+      - ::1/128
+  condition: selection and not filter_private
+falsepositives:
+  - A VPN or bastion with a public address range; add it to filter_private
+tags:
+  - attack.initial-access
+  - attack.persistence
+  - attack.t1133
+  - attack.t1078
+mitre:
+  tactic:
+    id: [TA0001, TA0003]
+    name: [Initial Access, Persistence]
+  technique:
+    id: [T1133, T1078]
+    name: [External Remote Services, Valid Accounts]
+compliance:
+  nist_800_53: [AC-17]

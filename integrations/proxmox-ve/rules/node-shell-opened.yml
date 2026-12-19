@@ -1,0 +1,41 @@
+metadata:
+  title: Proxmox VE node shell opened from the web UI - {{user.id}} on {{host.hostname}}
+  author: wazuh.blog
+  description: >-
+    A user opened the node shell (Shell button, xterm.js or noVNC) in the web UI. Both console
+    endpoints run as a "vncshell" task without a guest ID and give a root shell on the hypervisor,
+    outside any SSH logging or key policy. Opening a guest console is a different task (vncproxy)
+    and does not match.
+  references:
+    - https://pve.proxmox.com/pve-docs/pve-admin-guide.html
+    - https://git.proxmox.com/?p=pve-manager.git;a=blob;f=PVE/API2/Nodes.pm
+    - https://attack.mitre.org/techniques/T1059/004/
+status: experimental
+level: medium
+enabled: true
+logsource:
+  product: proxmox-ve
+  category: process
+detection:
+  selection:
+    event.dataset: proxmox.ve
+    event.action: task-started
+    event.code: vncshell
+  condition: selection
+falsepositives:
+  - Routine administration from the web UI; lower the level if the shell button is the usual way in
+tags:
+  - attack.execution
+  - attack.t1059.004
+mitre:
+  tactic:
+    id: [TA0002]
+    name: [Execution]
+  technique:
+    id: [T1059]
+    name: [Command and Scripting Interpreter]
+  subtechnique:
+    id: [T1059.004]
+    name: [Unix Shell]
+compliance:
+  nist_800_53: [AC-17]

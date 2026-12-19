@@ -1,0 +1,37 @@
+metadata:
+  title: RouterOS login over a clear-text service - {{user.name}} via {{network.protocol}}
+  author: wazuh.blog
+  description: >-
+    A user logged in to RouterOS over telnet or FTP. Both services send the password in clear text,
+    and MikroTik recommends disabling the services that are not used.
+  references:
+    - https://manual.mikrotik.com/docs/diagnostics-monitoring-and-troubleshooting/log/
+    - https://attack.mitre.org/techniques/T1021/
+status: experimental
+level: medium
+enabled: true
+logsource:
+  product: mikrotik-routeros
+  category: authentication
+detection:
+  selection:
+    event.dataset: mikrotik.routeros
+    event.action: logged-in
+    network.protocol:
+      - telnet
+      - ftp
+  condition: selection
+falsepositives:
+  - Old backup or provisioning scripts that still upload files over FTP
+tags:
+  - attack.lateral-movement
+  - attack.t1021
+mitre:
+  tactic:
+    id: [TA0008]
+    name: [Lateral Movement]
+  technique:
+    id: [T1021]
+    name: [Remote Services]
+compliance:
+  nist_800_53: [AC-17, SC-8]

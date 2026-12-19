@@ -1,0 +1,12 @@
+metadata:
+  title: linux-homelab
+  author: wazuh.blog
+  description: >-
+    Rules for Linux hosts on top of the events the Wazuh standard space already decodes: file integrity
+    monitoring (wazuh-fim) and authentication logs (system-auth). No decoders of its own. The FIM rules
+    need the syscheck paths in collectors/linux-homelab/agent.conf.
+  references:
+    - https://documentation.wazuh.com/5.0/user-manual/capabilities/file-integrity/index.html
+    - https://documentation.wazuh.com/5.0/user-manual/reference/ossec-conf/syscheck.html
+category: system-activity
+enabled: true

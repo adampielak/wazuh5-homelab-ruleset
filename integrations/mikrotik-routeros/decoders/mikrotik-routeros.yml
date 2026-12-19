@@ -1,0 +1,152 @@
+name: decoder/mikrotik-routeros/0
+metadata:
+  title: MikroTik RouterOS syslog decoder
+  author: wazuh.blog
+  description: >-
+    Decodes RouterOS 7 log lines relayed by rsyslog (TraditionalSyslogFormat) from a router with
+    remote-log-format=syslog and add-topics-string=yes. Logins and configuration changes are mapped to
+    the event.action values of the Wazuh normalized-* integrations, so their rules match too.
+  references:
+    - https://manual.mikrotik.com/docs/diagnostics-monitoring-and-troubleshooting/log/
+    - https://manual.mikrotik.com/docs/cli-reference/system/logging/action/
+    - https://documentation.wazuh.com/5.0/user-manual/capabilities/log-data-collection/use-cases.html
+parents:
+  - decoder/core-wazuh-message/0
+# A RouterOS line carries its topics (two or more, comma-separated) right after the host name.
+# Linux syslog lines have "tag[pid]:" there, so this check does not claim them.
+check:
+  - event.original: "regex_match('^[A-Z][a-z]{2} [ 0-9][0-9] [0-9]{2}:[0-9]{2}:[0-9]{2} [^ ]+ [a-z0-9-]+(,[a-z0-9-]+)+ ')"
+parse|event.original:
+  - "<event.start/SYSLOG> <observer.hostname> <log.logger> <message>"
+normalize:
+  - map:
+      - event.kind: event
+      - event.dataset: mikrotik.routeros
+      - event.module: mikrotik
+      - observer.vendor: MikroTik
+      - observer.product: RouterOS
+      - observer.type: router
+      - related.hosts: array_append($observer.hostname)
+
+  # Authentication (topics system,error,critical and system,info,account).
+  - parse|message:
+      - "login failure for user <user.name> from <source.ip> via <network.protocol>"
+    map:
+      - event.action: authentication-failure
+      - event.category: array_append(authentication)
+      - event.type: array_append(start)
+      - event.outcome: failure
+  - parse|message:
+      - "user <user.name> logged in from <source.ip> via <network.protocol>"
+    map:
+      - event.action: logged-in
+      - event.category: array_append(authentication)
+      - event.type: array_append(start)
+      - event.outcome: success
+  - parse|message:
+      - "user <user.name> logged out from <source.ip> via <network.protocol>"
+    map:
+      - event.action: logged-out
+      - event.category: array_append(authentication)
+      - event.type: array_append(end)
+      - event.outcome: success
+
+  # Configuration changes: "<what> by <channel>:<user>@<ip>[/action:N] (<command>)".
+  # "added" lines prefix the command with "*<id> = "; a password change logs "()".
+  - parse|message:
+      - '<_what> by <_actor> \(*<_id> = <process.command_line>\)'
+      - '<_what> by <_actor> \(<process.command_line>\)'
+      - '<_what> by <_actor> \(\)'
+    map:
+      - event.category: array_append(configuration)
+      - event.outcome: success
+  - parse|_actor:
+      - "<network.protocol>:<user.name>@<source.ip>/action:<~>"
+      - "<network.protocol>:<user.name>@<source.ip>"
+  - check:
+      - _what: "regex_match(' added$')"
+    map:
+      - event.action: config-created
+      - event.type: array_append(creation)
+  - check:
+      - _what: "regex_match(' changed$')"
+    map:
+      - event.action: config-modified
+      - event.type: array_append(change)
+  - check:
+      - _what: "regex_match(' removed$')"
+    map:
+      - event.action: config-deleted
+      - event.type: array_append(deletion)
+
+  # RouterOS users (/user).
+  - parse|_what:
+      - "user <user.target.name> added"
+    map:
+      - event.action: user-created
+      - event.category: array_append(iam)
+      - event.type: array_append(user)
+  - parse|_what:
+      - "user <user.target.name> changed"
+    map:
+      - event.action: user-modified
+      - event.category: array_append(iam)
+      - event.type: array_append(user)
+  - parse|_what:
+      - "user <user.target.name> removed"
+    map:
+      - event.action: user-deleted
+      - event.category: array_append(iam)
+      - event.type: array_append(user)
+
+  # Firewall rules (/ip firewall filter, nat, mangle, raw).
+  - check:
+      - _what: "regex_match('^(filter|nat|mangle|raw) rule added$')"
+    map:
+      - event.action: firewall-rule-added
+      - event.category: array_append(network)
+  - check:
+      - _what: "regex_match('^(filter|nat|mangle|raw) rule changed$')"
+    map:
+      - event.action: firewall-rule-modified
+      - event.category: array_append(network)
+  - check:
+      - _what: "regex_match('^(filter|nat|mangle|raw) rule removed$')"
+    map:
+      - event.action: firewall-rule-deleted
+      - event.category: array_append(network)
+
+  # Scheduler (/system scheduler).
+  - check:
+      - _what: "string_eq('new script scheduled')"
+    map:
+      - event.action: scheduled-task-created
+      - event.category: array_append(host)
+  - check:
+      - _what: "string_eq('script removed from scheduler')"
+    map:
+      - event.action: scheduled-task-deleted
+      - event.category: array_append(host)
+
+  # Firewall log lines (topic firewall):
+  # "<prefix> <chain>: in:<if> out:<if>, connection-state:<state> src-mac <mac>, proto <proto>, <src>:<port>-><dst>:<port>, len <n>"
+  - check:
+      - log.logger: "regex_match('^firewall,')"
+    parse|message:
+      - "<rule.name> <_chain>: in:<observer.ingress.interface.name> out:<_out>, connection-state:<_state> src-mac <source.mac>, proto <_proto>, <source.ip>:<source.port>-><destination.ip>:<destination.port>, len <~>"
+      - "<_chain>: in:<observer.ingress.interface.name> out:<_out>, connection-state:<_state> src-mac <source.mac>, proto <_proto>, <source.ip>:<source.port>-><destination.ip>:<destination.port>, len <~>"
+      - "<rule.name> <_chain>: in:<observer.ingress.interface.name> out:<_out>, src-mac <source.mac>, proto <_proto>, <source.ip>:<source.port>-><destination.ip>:<destination.port>, len <~>"
+      - "<_chain>: in:<observer.ingress.interface.name> out:<_out>, src-mac <source.mac>, proto <_proto>, <source.ip>:<source.port>-><destination.ip>:<destination.port>, len <~>"
+    map:
+      - event.category: array_append(network)
+      - event.type: array_append(connection)
+      - rule.ruleset: $_chain
+      - network.transport: regex_extract($_proto, '^([A-Za-z0-9]+)')
+  - map:
+      - network.transport: lowercase($network.transport)
+    check:
+      - network.transport: exists()
+
+  - map:
+      - related.ip: array_append($source.ip)
+      - related.user: array_append($user.name)

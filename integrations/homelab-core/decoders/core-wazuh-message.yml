@@ -1,0 +1,13 @@
+# Root decoder of the custom space, as given in the Wazuh 5.0 detection workflow guide.
+# A failed parse_json does not reject the event, so plain-text logs still reach the child decoders.
+name: decoder/core-wazuh-message/0
+metadata:
+  title: Wazuh message decoder
+  author: Wazuh, Inc.
+  description: Base decoder of the custom space. Parses JSON events into _tmp_json for child decoders.
+  references:
+    - https://documentation.wazuh.com/5.0/user-manual/data-analysis/detection-workflow.html
+normalize:
+  - map:
+      - _tmp_json: parse_json($event.original)
+enabled: true

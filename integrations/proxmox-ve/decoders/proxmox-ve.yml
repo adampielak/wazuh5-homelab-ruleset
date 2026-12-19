@@ -1,0 +1,132 @@
+name: decoder/proxmox-ve/0
+metadata:
+  title: Proxmox VE node decoder
+  author: wazuh.blog
+  description: >-
+    Decodes the syslog messages that Proxmox VE daemons and CLI tools write to the journal: API
+    authentication failures, task start and end lines with their UPID, guest configuration updates,
+    snapshot rollback and deletion, and vzdump backup results. The agent reads them from journald,
+    which hands them over as "Mmm dd HH:MM:SS host program[pid]: message".
+  references:
+    - https://pve.proxmox.com/pve-docs/pve-admin-guide.html
+    - https://git.proxmox.com/?p=pve-common.git;a=blob;f=src/PVE/RESTEnvironment.pm
+    - https://git.proxmox.com/?p=pve-access-control.git;a=blob;f=src/PVE/API2/AccessControl.pm
+    - https://git.proxmox.com/?p=qemu-server.git;a=blob;f=src/PVE/API2/Qemu.pm
+    - https://git.proxmox.com/?p=pve-guest-common.git;a=blob;f=src/PVE/VZDump/Plugin.pm
+parents:
+  - decoder/core-wazuh-message/0
+# Only the Proxmox programs; every other journal line stays with other decoders.
+check:
+  - event.original: "regex_match('^[A-Z][a-z]{2} [ 0-9][0-9] [0-9]{2}:[0-9]{2}:[0-9]{2} [^ ]+ (pvedaemon|pveproxy|pvescheduler|pve-guests|pvesh|qm|pct|vzdump)([[][0-9]+[]])?: ')"
+parse|event.original:
+  - "<event.start/SYSLOG> <host.hostname> <process.name>[<process.pid>]: <message>"
+  - "<event.start/SYSLOG> <host.hostname> <process.name>: <message>"
+normalize:
+  - map:
+      - event.kind: event
+      - event.dataset: proxmox.ve
+      - event.module: proxmox
+      - orchestrator.type: proxmox-ve
+      - related.hosts: array_append($host.hostname)
+
+  # API login (AccessControl.pm): "authentication failure; rhost=<ip> user=<userid> msg=<error>".
+  # The client address comes as an IPv4-mapped IPv6 address when pveproxy listens on ::.
+  - parse|message:
+      - "authentication failure; rhost=::ffff:<source.ip> user=<_userid> msg=<event.reason>"
+      - "authentication failure; rhost=<source.ip> user=<_userid> msg=<event.reason>"
+    map:
+      - event.action: authentication-failure
+      - event.category: array_append(authentication)
+      - event.type: array_append(start)
+      - event.outcome: failure
+
+  # Messages logged on behalf of a user (PVE::Cluster::log_msg): "<user@realm> text".
+  - parse|message:
+      - '\<<_userid>> <_text>'
+
+  # Proxmox user IDs are "name@realm" (pam, pve, an LDAP/AD/OpenID realm), API tokens "name@realm!token".
+  - parse|_userid:
+      - "<user.name>@<user.domain>"
+    map:
+      - user.id: $_userid
+      - related.user: array_append($_userid)
+
+  # Workers (RESTEnvironment.pm fork_worker): "starting task <UPID>" and "end task <UPID> <status>".
+  # UPID:<node>:<pid>:<pstart>:<starttime>:<type>:<guest id or empty>:<user>:
+  - parse|_text:
+      - "starting task <_upid>"
+    map:
+      - event.action: task-started
+      - event.category: array_append(process)
+      - event.type: array_append(start)
+  # The end status is "OK", "WARNINGS: <n>" or an error text (the task's error message or
+  # "unexpected status"). As in PVE::UPID::status_is_error, only OK and WARNINGS count as success.
+  - parse|_text:
+      - "end task <_upid> <event.reason>"
+    map:
+      - event.action: task-finished
+      - event.category: array_append(process)
+      - event.type: array_append(end)
+      - event.outcome: failure
+  - check:
+      - _upid: exists()
+    map:
+      - event.code: regex_extract($_upid, '^UPID:[^:]+:[0-9A-F]+:[0-9A-F]+:[0-9A-F]+:([^:]+):')
+      - orchestrator.resource.id: regex_extract($_upid, '^UPID:[^:]+:[0-9A-F]+:[0-9A-F]+:[0-9A-F]+:[^:]+:([0-9]+):')
+  - check:
+      - event.action: "string_eq('task-finished')"
+      - event.reason: "regex_match('^(OK|WARNINGS: [0-9]+)$')"
+    map:
+      - event.outcome: success
+
+  # Guest configuration (Qemu.pm, LXC.pm): "update VM <id>: <parameters>", "update CT <id>: ...".
+  - parse|_text:
+      - "update VM <orchestrator.resource.id>: <process.command_line>"
+      - "update CT <orchestrator.resource.id>: <process.command_line>"
+    map:
+      - event.action: config-modified
+      - event.category: array_append(configuration)
+      - event.type: array_append(change)
+      - event.outcome: success
+
+  # Snapshots: "rollback snapshot VM|LXC <id>: <name>", "delete snapshot VM <id>: <name>".
+  - parse|_text:
+      - "rollback snapshot VM <orchestrator.resource.id>: <orchestrator.resource.name>"
+      - "rollback snapshot LXC <orchestrator.resource.id>: <orchestrator.resource.name>"
+    map:
+      - event.action: snapshot-rolled-back
+      - event.category: array_append(configuration)
+      - event.type: array_append(change)
+      - event.outcome: success
+  - parse|_text:
+      - "delete snapshot VM <orchestrator.resource.id>: <orchestrator.resource.name>"
+    map:
+      - event.action: snapshot-deleted
+      - event.category: array_append(configuration)
+      - event.type: array_append(deletion)
+      - event.outcome: success
+
+  # vzdump (VZDump.pm, VZDump/Plugin.pm debugmsg with the syslog flag).
+  - parse|message:
+      - "INFO: Starting Backup of VM <orchestrator.resource.id> \\(<orchestrator.resource.type>\\)"
+    map:
+      - event.action: backup-started
+      - event.category: array_append(process)
+      - event.type: array_append(start)
+  - parse|message:
+      - "INFO: Finished Backup of VM <orchestrator.resource.id> \\(<~>\\)"
+    map:
+      - event.action: backup-finished
+      - event.category: array_append(process)
+      - event.type: array_append(end)
+      - event.outcome: success
+  - parse|message:
+      - "ERROR: Backup of VM <orchestrator.resource.id> failed - <event.reason>"
+    map:
+      - event.action: backup-failed
+      - event.category: array_append(process)
+      - event.type: array_append(end)
+      - event.outcome: failure
+
+  - map:
+      - related.ip: array_append($source.ip)

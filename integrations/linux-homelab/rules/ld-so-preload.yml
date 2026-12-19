@@ -1,0 +1,47 @@
+metadata:
+  title: Linux /etc/ld.so.preload created or modified on {{wazuh.agent.name}}
+  author: wazuh.blog
+  description: >-
+    File integrity monitoring saw /etc/ld.so.preload created or changed. The dynamic linker loads
+    every library listed there into every dynamically linked program, before its own libraries.
+    Most distributions do not ship the file at all, and userland rootkits use it to hide files and
+    processes. FIM watches a path in real time only if it exists: when the file is created, the
+    event comes from the next scheduled scan of /etc (every 12 hours by default), while
+    later changes to an existing file are reported at once.
+  references:
+    - https://documentation.wazuh.com/5.0/user-manual/capabilities/file-integrity/index.html
+    - https://man7.org/linux/man-pages/man8/ld.so.8.html
+    - https://attack.mitre.org/techniques/T1574/006/
+status: experimental
+level: high
+enabled: true
+logsource:
+  product: linux-homelab
+  category: file_event
+detection:
+  selection:
+    wazuh.integration.name: wazuh-fim
+    event.action:
+      - created
+      - modified
+    file.path: /etc/ld.so.preload
+  condition: selection
+falsepositives:
+  - Hardened malloc or profiling libraries set up on purpose (rare on servers)
+tags:
+  - attack.persistence
+  - attack.privilege-escalation
+  - attack.defense-evasion
+  - attack.t1574.006
+mitre:
+  tactic:
+    id: [TA0003, TA0004, TA0005]
+    name: [Persistence, Privilege Escalation, Defense Evasion]
+  technique:
+    id: [T1574]
+    name: [Hijack Execution Flow]
+  subtechnique:
+    id: [T1574.006]
+    name: [Dynamic Linker Hijacking]
+compliance:
+  nist_800_53: [CM-5, SI-7]

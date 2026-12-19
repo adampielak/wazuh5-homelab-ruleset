@@ -1,0 +1,38 @@
+metadata:
+  title: Proxmox VE login failure for root@pam - from {{source.ip}}
+  author: wazuh.blog
+  description: >-
+    The Proxmox VE API (web UI, pvesh over HTTPS, API clients) rejected a login for root@pam. root@pam
+    is the one account that exists on every node and cannot be removed, so it is the first name a
+    password guesser tries. The normalized-authentication integration reports every failure; this rule
+    singles out the account that gives full control over the node and its guests.
+  references:
+    - https://pve.proxmox.com/pve-docs/pve-admin-guide.html
+    - https://git.proxmox.com/?p=pve-access-control.git;a=blob;f=src/PVE/API2/AccessControl.pm
+    - https://attack.mitre.org/techniques/T1110/
+status: experimental
+level: medium
+enabled: true
+logsource:
+  product: proxmox-ve
+  category: authentication
+detection:
+  selection:
+    event.dataset: proxmox.ve
+    event.action: authentication-failure
+    user.id: root@pam
+  condition: selection
+falsepositives:
+  - An administrator mistyping the password
+tags:
+  - attack.credential-access
+  - attack.t1110
+mitre:
+  tactic:
+    id: [TA0006]
+    name: [Credential Access]
+  technique:
+    id: [T1110]
+    name: [Brute Force]
+compliance:
+  nist_800_53: [AC-7]

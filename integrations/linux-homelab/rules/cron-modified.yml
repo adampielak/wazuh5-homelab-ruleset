@@ -1,0 +1,54 @@
+metadata:
+  title: Linux cron job created or modified - {{file.path}} on {{wazuh.agent.name}}
+  author: wazuh.blog
+  description: >-
+    File integrity monitoring saw a system crontab, a file in /etc/cron.d or a script in one of the
+    periodic cron directories created or changed, or a user crontab in /var/spool/cron. Cron runs
+    these as root or as the owner of the user crontab, so a new entry is a simple way to keep
+    access after a reboot.
+  references:
+    - https://documentation.wazuh.com/5.0/user-manual/capabilities/file-integrity/index.html
+    - https://man7.org/linux/man-pages/man5/crontab.5.html
+    - https://attack.mitre.org/techniques/T1053/003/
+status: experimental
+level: medium
+enabled: true
+logsource:
+  product: linux-homelab
+  category: file_event
+detection:
+  selection_source:
+    wazuh.integration.name: wazuh-fim
+    event.action:
+      - created
+      - modified
+  selection_path:
+    - file.path:
+        - /etc/crontab
+        - /etc/anacrontab
+    - file.path|startswith:
+        - /etc/cron.d/
+        - /etc/cron.hourly/
+        - /etc/cron.daily/
+        - /etc/cron.weekly/
+        - /etc/cron.monthly/
+        - /var/spool/cron/
+  condition: selection_source and selection_path
+falsepositives:
+  - Package installs that ship cron jobs (logrotate, sysstat, certbot) and users editing their own crontab
+tags:
+  - attack.persistence
+  - attack.execution
+  - attack.t1053.003
+mitre:
+  tactic:
+    id: [TA0003, TA0002]
+    name: [Persistence, Execution]
+  technique:
+    id: [T1053]
+    name: [Scheduled Task/Job]
+  subtechnique:
+    id: [T1053.003]
+    name: [Cron]
+compliance:
+  nist_800_53: [CM-5, SI-7]

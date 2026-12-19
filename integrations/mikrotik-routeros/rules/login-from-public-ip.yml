@@ -1,0 +1,48 @@
+metadata:
+  title: RouterOS login from a public IP address - {{user.name}} from {{source.ip}}
+  author: wazuh.blog
+  description: >-
+    A user logged in to RouterOS from an address outside the private, loopback, link-local and CGNAT
+    ranges. In a homelab the management services are normally reachable from the LAN or a VPN only,
+    so a login from the internet means a service is exposed or a VPN address range is missing from the list.
+  references:
+    - https://manual.mikrotik.com/docs/diagnostics-monitoring-and-troubleshooting/log/
+    - https://attack.mitre.org/techniques/T1133/
+status: experimental
+level: high
+enabled: true
+logsource:
+  product: mikrotik-routeros
+  category: authentication
+detection:
+  selection:
+    event.dataset: mikrotik.routeros
+    event.action: logged-in
+  filter_private:
+    source.ip|cidr:
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+      - 100.64.0.0/10
+      - 127.0.0.0/8
+      - 169.254.0.0/16
+      - fc00::/7
+      - fe80::/10
+      - ::1/128
+  condition: selection and not filter_private
+falsepositives:
+  - Administration over a VPN whose address range is public; add it to filter_private
+tags:
+  - attack.initial-access
+  - attack.persistence
+  - attack.t1133
+  - attack.t1078
+mitre:
+  tactic:
+    id: [TA0001, TA0003]
+    name: [Initial Access, Persistence]
+  technique:
+    id: [T1133, T1078]
+    name: [External Remote Services, Valid Accounts]
+compliance:
+  nist_800_53: [AC-17]

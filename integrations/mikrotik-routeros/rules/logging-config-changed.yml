@@ -1,0 +1,41 @@
+metadata:
+  title: RouterOS logging rule or action changed or removed - {{user.name}}
+  author: wazuh.blog
+  description: >-
+    A RouterOS logging rule or logging action was changed or removed. Disabling a rule, removing the
+    remote action or pointing it at another address stops the router's logs from reaching Wazuh.
+    Adding a rule is not covered here: the normalized-config-changes rule reports it.
+  references:
+    - https://manual.mikrotik.com/docs/cli-reference/system/logging/action/
+    - https://attack.mitre.org/techniques/T1562/006/
+status: experimental
+level: high
+enabled: true
+logsource:
+  product: mikrotik-routeros
+  category: configuration
+detection:
+  selection:
+    event.dataset: mikrotik.routeros
+    event.action:
+      - config-modified
+      - config-deleted
+    process.command_line|startswith: /system logging
+  condition: selection
+falsepositives:
+  - Planned changes to the logging configuration
+tags:
+  - attack.defense-evasion
+  - attack.t1562.006
+mitre:
+  tactic:
+    id: [TA0005]
+    name: [Defense Evasion]
+  technique:
+    id: [T1562]
+    name: [Impair Defenses]
+  subtechnique:
+    id: [T1562.006]
+    name: [Indicator Blocking]
+compliance:
+  nist_800_53: [AU-9]

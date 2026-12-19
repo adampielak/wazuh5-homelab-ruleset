@@ -1,0 +1,43 @@
+metadata:
+  title: RouterOS accept rule added to the input chain - {{user.name}}
+  author: wazuh.blog
+  description: >-
+    A filter rule with action=accept was added to, or changed in, the input chain, which guards the
+    router itself. An accept rule placed before the final drop opens a management port or service.
+  references:
+    - https://manual.mikrotik.com/docs/diagnostics-monitoring-and-troubleshooting/log/
+    - https://attack.mitre.org/techniques/T1562/004/
+status: experimental
+level: medium
+enabled: true
+logsource:
+  product: mikrotik-routeros
+  category: firewall
+detection:
+  selection:
+    event.dataset: mikrotik.routeros
+    event.action:
+      - firewall-rule-added
+      - firewall-rule-modified
+    process.command_line|contains|all:
+      - /ip firewall filter
+      - action=accept
+      - chain=input
+  condition: selection
+falsepositives:
+  - New services published on the router on purpose (VPN, DNS for the LAN)
+tags:
+  - attack.defense-evasion
+  - attack.t1562.004
+mitre:
+  tactic:
+    id: [TA0005]
+    name: [Defense Evasion]
+  technique:
+    id: [T1562]
+    name: [Impair Defenses]
+  subtechnique:
+    id: [T1562.004]
+    name: [Disable or Modify System Firewall]
+compliance:
+  nist_800_53: [SC-7]

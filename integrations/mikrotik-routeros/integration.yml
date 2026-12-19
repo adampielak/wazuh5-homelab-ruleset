@@ -1,0 +1,9 @@
+metadata:
+  title: mikrotik-routeros
+  author: wazuh.blog
+  description: MikroTik RouterOS 7 logs sent with remote-log-format=syslog and add-topics-string=yes, relayed by rsyslog to a Wazuh agent.
+  references:
+    - https://manual.mikrotik.com/docs/diagnostics-monitoring-and-troubleshooting/log/
+    - https://manual.mikrotik.com/docs/cli-reference/system/logging/action/
+category: network-activity
+enabled: true

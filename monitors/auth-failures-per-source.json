@@ -1,0 +1,50 @@
+{
+  "type": "monitor",
+  "monitor_type": "bucket_level_monitor",
+  "name": "Homelab: authentication failures per source IP",
+  "enabled": true,
+  "schedule": { "period": { "interval": 5, "unit": "MINUTES" } },
+  "inputs": [
+    {
+      "search": {
+        "indices": ["wazuh-events-v5-*"],
+        "query": {
+          "size": 0,
+          "query": {
+            "bool": {
+              "filter": [
+                { "range": { "@timestamp": { "gte": "{{period_end}}||-10m", "lte": "{{period_end}}", "format": "epoch_millis" } } },
+                { "term": { "event.action": "authentication-failure" } },
+                { "exists": { "field": "source.ip" } }
+              ]
+            }
+          },
+          "aggregations": {
+            "by_source": {
+              "terms": { "field": "source.ip", "size": 50 },
+              "aggs": {
+                "integrations": { "terms": { "field": "wazuh.integration.name", "size": 5 } },
+                "users": { "cardinality": { "field": "user.name" } },
+                "over": { "bucket_selector": { "buckets_path": { "n": "_count" }, "script": "params.n >= 10" } }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "bucket_level_trigger": {
+        "name": "10 or more failures from one address in 10 minutes",
+        "severity": "2",
+        "condition": {
+          "buckets_path": { "n": "_count" },
+          "parent_bucket_path": "by_source",
+          "script": { "source": "params.n >= 10", "lang": "painless" }
+        },
+        "actions": []
+      }
+    }
+  ]
+}

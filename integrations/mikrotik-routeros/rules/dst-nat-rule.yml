@@ -1,0 +1,38 @@
+metadata:
+  title: RouterOS port forward (dst-nat) rule added or changed - {{user.name}}
+  author: wazuh.blog
+  description: >-
+    A dst-nat rule was added or changed. A port forward exposes an internal host to every network the
+    rule matches. The normalized-network integration reports any firewall rule change; this rule
+    isolates the changes that publish a service.
+  references:
+    - https://manual.mikrotik.com/docs/diagnostics-monitoring-and-troubleshooting/log/
+    - https://attack.mitre.org/techniques/T1133/
+status: experimental
+level: medium
+enabled: true
+logsource:
+  product: mikrotik-routeros
+  category: firewall
+detection:
+  selection:
+    event.dataset: mikrotik.routeros
+    event.action:
+      - firewall-rule-added
+      - firewall-rule-modified
+    process.command_line|contains: action=dst-nat
+  condition: selection
+falsepositives:
+  - Planned port forwards for a self-hosted service
+tags:
+  - attack.persistence
+  - attack.t1133
+mitre:
+  tactic:
+    id: [TA0003]
+    name: [Persistence]
+  technique:
+    id: [T1133]
+    name: [External Remote Services]
+compliance:
+  nist_800_53: [SC-7]

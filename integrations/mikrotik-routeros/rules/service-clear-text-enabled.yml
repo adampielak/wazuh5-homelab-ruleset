@@ -1,0 +1,39 @@
+metadata:
+  title: RouterOS clear-text management service enabled - {{user.name}}
+  author: wazuh.blog
+  description: >-
+    A RouterOS IP service that carries passwords in clear text (telnet, ftp or www) was enabled.
+    The rule matches "/ip service set <name> disabled=no" and "/ip service enable <name>".
+    Spaces and slashes are written as "." because the Sigma backend turns a space in a
+    |re pattern into a placeholder and wraps the pattern in /.../ (see the series article).
+  references:
+    - https://manual.mikrotik.com/docs/diagnostics-monitoring-and-troubleshooting/log/
+    - https://attack.mitre.org/techniques/T1133/
+status: experimental
+level: medium
+enabled: true
+logsource:
+  product: mikrotik-routeros
+  category: configuration
+detection:
+  selection:
+    event.dataset: mikrotik.routeros
+    event.action: config-modified
+    process.command_line|re: '^.ip.service.(set|enable).(telnet|ftp|www)([^-].*)?$'
+  filter_disable:
+    process.command_line|contains: disabled=yes
+  condition: selection and not filter_disable
+falsepositives:
+  - Temporary FTP access for a firmware upload
+tags:
+  - attack.persistence
+  - attack.t1133
+mitre:
+  tactic:
+    id: [TA0003]
+    name: [Persistence]
+  technique:
+    id: [T1133]
+    name: [External Remote Services]
+compliance:
+  nist_800_53: [CM-7]

@@ -1,0 +1,38 @@
+metadata:
+  title: Proxmox VE guest destroyed - VM {{orchestrator.resource.id}} by {{user.id}}
+  author: wazuh.blog
+  description: >-
+    A virtual machine (qmdestroy) or container (vzdestroy) was destroyed together with its disks.
+    Unless the disks were kept on purpose, the only way back is a backup.
+  references:
+    - https://pve.proxmox.com/pve-docs/pve-admin-guide.html
+    - https://git.proxmox.com/?p=qemu-server.git;a=blob;f=src/PVE/API2/Qemu.pm
+    - https://attack.mitre.org/techniques/T1485/
+status: experimental
+level: high
+enabled: true
+logsource:
+  product: proxmox-ve
+  category: process
+detection:
+  selection:
+    event.dataset: proxmox.ve
+    event.action: task-started
+    event.code:
+      - qmdestroy
+      - vzdestroy
+  condition: selection
+falsepositives:
+  - Removing a test guest
+tags:
+  - attack.impact
+  - attack.t1485
+mitre:
+  tactic:
+    id: [TA0040]
+    name: [Impact]
+  technique:
+    id: [T1485]
+    name: [Data Destruction]
+compliance:
+  nist_800_53: [CM-3]

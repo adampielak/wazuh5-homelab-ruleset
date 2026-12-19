@@ -1,0 +1,36 @@
+metadata:
+  title: Proxmox VE snapshot rolled back - VM {{orchestrator.resource.id}} to {{orchestrator.resource.name}} by {{user.id}}
+  author: wazuh.blog
+  description: >-
+    A guest was rolled back to a snapshot. The rollback discards everything the guest wrote since the
+    snapshot, including its own logs, so any event the guest reported in that window can no longer be
+    checked inside the guest.
+  references:
+    - https://pve.proxmox.com/pve-docs/pve-admin-guide.html
+    - https://git.proxmox.com/?p=qemu-server.git;a=blob;f=src/PVE/API2/Qemu.pm
+    - https://attack.mitre.org/techniques/T1070/
+status: experimental
+level: low
+enabled: true
+logsource:
+  product: proxmox-ve
+  category: configuration
+detection:
+  selection:
+    event.dataset: proxmox.ve
+    event.action: snapshot-rolled-back
+  condition: selection
+falsepositives:
+  - Test environments that are reset to a known state
+tags:
+  - attack.defense-evasion
+  - attack.t1070
+mitre:
+  tactic:
+    id: [TA0005]
+    name: [Defense Evasion]
+  technique:
+    id: [T1070]
+    name: [Indicator Removal]
+compliance:
+  nist_800_53: [AU-9]

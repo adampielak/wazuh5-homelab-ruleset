@@ -1,0 +1,35 @@
+metadata:
+  title: Proxmox VE snapshot deleted - VM {{orchestrator.resource.id}} {{orchestrator.resource.name}} by {{user.id}}
+  author: wazuh.blog
+  description: >-
+    A guest snapshot was deleted. Snapshots are the quickest restore point on a node; deleting them
+    before an attack on the guest is a known step to make recovery harder.
+  references:
+    - https://pve.proxmox.com/pve-docs/pve-admin-guide.html
+    - https://git.proxmox.com/?p=qemu-server.git;a=blob;f=src/PVE/API2/Qemu.pm
+    - https://attack.mitre.org/techniques/T1490/
+status: experimental
+level: low
+enabled: true
+logsource:
+  product: proxmox-ve
+  category: configuration
+detection:
+  selection:
+    event.dataset: proxmox.ve
+    event.action: snapshot-deleted
+  condition: selection
+falsepositives:
+  - Snapshot cleanup after a successful upgrade
+tags:
+  - attack.impact
+  - attack.t1490
+mitre:
+  tactic:
+    id: [TA0040]
+    name: [Impact]
+  technique:
+    id: [T1490]
+    name: [Inhibit System Recovery]
+compliance:
+  nist_800_53: [CP-9]

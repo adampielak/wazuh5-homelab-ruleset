@@ -1,0 +1,59 @@
+{
+  "type": "monitor",
+  "monitor_type": "bucket_level_monitor",
+  "name": "Homelab: successful login after failures from one source IP",
+  "enabled": true,
+  "schedule": { "period": { "interval": 5, "unit": "MINUTES" } },
+  "inputs": [
+    {
+      "search": {
+        "indices": ["wazuh-events-v5-*"],
+        "query": {
+          "size": 0,
+          "query": {
+            "bool": {
+              "filter": [
+                { "range": { "@timestamp": { "gte": "{{period_end}}||-30m", "lte": "{{period_end}}", "format": "epoch_millis" } } },
+                { "terms": { "event.action": ["authentication-failure", "logged-in"] } },
+                { "exists": { "field": "source.ip" } }
+              ]
+            }
+          },
+          "aggregations": {
+            "by_source": {
+              "terms": { "field": "source.ip", "size": 50 },
+              "aggs": {
+                "failures": { "filter": { "term": { "event.action": "authentication-failure" } } },
+                "logins": {
+                  "filter": { "term": { "event.action": "logged-in" } },
+                  "aggs": { "users": { "terms": { "field": "user.name", "size": 5 } } }
+                },
+                "integrations": { "terms": { "field": "wazuh.integration.name", "size": 5 } },
+                "over": {
+                  "bucket_selector": {
+                    "buckets_path": { "f": "failures._count", "s": "logins._count" },
+                    "script": "params.f >= 5 && params.s >= 1"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "bucket_level_trigger": {
+        "name": "5 or more failures and a successful login from one address in 30 minutes",
+        "severity": "1",
+        "condition": {
+          "buckets_path": { "f": "failures._count", "s": "logins._count" },
+          "parent_bucket_path": "by_source",
+          "script": { "source": "params.f >= 5 && params.s >= 1", "lang": "painless" }
+        },
+        "actions": []
+      }
+    }
+  ]
+}

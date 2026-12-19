@@ -1,0 +1,18 @@
+# Space settings applied by `bun scripts/cm.ts deploy`.
+# The custom space needs its own root decoder; every integration below hangs off it.
+root_decoder: decoder/core-wazuh-message/0
+integrations:
+  - homelab-core
+  - mikrotik-routeros
+  - proxmox-ve
+  - linux-homelab
+policy:
+  metadata:
+    title: Custom space
+    author: wazuh.blog
+    description: Homelab detection content for Wazuh 5 (MikroTik RouterOS, Proxmox VE, Linux).
+    documentation: https://github.com/adampielak/wazuh5-homelab-ruleset
+    references:
+      - https://documentation.wazuh.com/5.0/user-manual/data-analysis/detection-workflow.html
+  index_unclassified_events: false
+  index_discarded_events: false

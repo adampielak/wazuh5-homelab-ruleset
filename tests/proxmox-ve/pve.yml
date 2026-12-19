@@ -1,0 +1,162 @@
+# Proxmox VE journal lines as the agent reads them from journald.
+# The shapes come from a PVE 9.3 node and the Proxmox source (see the decoder references);
+# host name, addresses, user names and guest IDs are replaced with examples (RFC 5737 ranges).
+location: journald
+cases:
+  - name: login failure for root@pam from a private address
+    event: "Dec 19 13:48:39 pve-01 pvedaemon[3245489]: authentication failure; rhost=::ffff:192.168.1.20 user=root@pam msg=invalid credentials"
+    expect:
+      event.action: authentication-failure
+      event.outcome: failure
+      source.ip: 192.168.1.20
+      user.name: root
+      user.domain: pam
+      user.id: root@pam
+      event.reason: invalid credentials
+      host.hostname: pve-01
+      process.name: pvedaemon
+    rules:
+      - "Proxmox VE login failure for root@pam - from {{source.ip}}"
+  - name: login failure for an unknown user from a public address
+    event: "Dec 19 13:49:02 pve-01 pvedaemon[3245489]: authentication failure; rhost=::ffff:198.51.100.23 user=admin@pve msg=no such user ('admin@pve')"
+    expect:
+      source.ip: 198.51.100.23
+      user.id: admin@pve
+      event.reason: "no such user ('admin@pve')"
+    rules:
+      - "Proxmox VE login failure from a public IP address - {{user.id}} from {{source.ip}}"
+  - name: login failure without the IPv4-mapped prefix
+    event: "Dec 19 13:50:11 pve-01 pveproxy[1201]: authentication failure; rhost=192.168.1.20 user=ops@pve msg=invalid credentials"
+    expect:
+      source.ip: 192.168.1.20
+      user.id: ops@pve
+    rules: []
+  - name: guest start task
+    event: "Dec 16 15:45:52 pve-01 qm[82786]: <root@pam> starting task UPID:pve-01:00014386:05140F70:6B22A420:qmstart:101:root@pam:"
+    expect:
+      event.action: task-started
+      event.code: qmstart
+      orchestrator.resource.id: "101"
+      user.id: root@pam
+    rules: []
+  - name: task end OK
+    event: "Dec 16 15:45:53 pve-01 qm[82786]: <root@pam> end task UPID:pve-01:00014386:05140F70:6B22A420:qmstart:101:root@pam: OK"
+    expect:
+      event.action: task-finished
+      event.outcome: success
+      event.reason: OK
+    rules: []
+  - name: task end with warnings counts as success
+    event: "Dec 16 15:47:10 pve-01 pvedaemon[3623970]: <ops@pve> end task UPID:pve-01:0001438A:05140F99:6B22A430:qmshutdown:101:ops@pve: WARNINGS: 1"
+    expect:
+      event.outcome: success
+      event.code: qmshutdown
+    rules: []
+  - name: task end with an error
+    event: "Dec 16 15:48:00 pve-01 pvedaemon[3623970]: <ops@pve> end task UPID:pve-01:0001438B:05140FA0:6B22A440:qmstart:102:ops@pve: start failed: QEMU exited with code 1"
+    expect:
+      event.outcome: failure
+      event.reason: "start failed: QEMU exited with code 1"
+    rules: []
+  - name: scheduled backup task has no guest id
+    event: "Dec 13 03:00:01 pve-01 pvescheduler[174017]: <root@pam> starting task UPID:pve-01:0002A7C2:0342701C:6B1DFC21:vzdump::root@pam:"
+    expect:
+      event.code: vzdump
+      orchestrator.resource.id: null
+    rules: []
+  - name: node shell opened
+    event: "Dec 19 14:02:11 pve-01 pvedaemon[3623970]: <ops@pve> starting task UPID:pve-01:00151E2A:0A1B2C3D:6B252F13:vncshell::ops@pve:"
+    expect:
+      event.code: vncshell
+      user.id: ops@pve
+    rules:
+      - "Proxmox VE node shell opened from the web UI - {{user.id}} on {{host.hostname}}"
+  - name: guest console is not a node shell
+    event: "Dec 19 14:03:40 pve-01 pvedaemon[3623970]: <ops@pve> starting task UPID:pve-01:00151E40:0A1B2D00:6B252F5C:vncproxy:101:ops@pve:"
+    expect:
+      event.code: vncproxy
+    rules: []
+  - name: VM destroyed
+    event: "Dec 19 14:10:00 pve-01 pvedaemon[3623970]: <ops@pve> starting task UPID:pve-01:00152000:0A1B3000:6B253100:qmdestroy:105:ops@pve:"
+    expect:
+      event.code: qmdestroy
+      orchestrator.resource.id: "105"
+    rules:
+      - "Proxmox VE guest destroyed - VM {{orchestrator.resource.id}} by {{user.id}}"
+  - name: container destroyed
+    event: "Dec 19 14:11:00 pve-01 pvedaemon[3623970]: <ops@pve> starting task UPID:pve-01:00152100:0A1B3100:6B253140:vzdestroy:201:ops@pve:"
+    rules:
+      - "Proxmox VE guest destroyed - VM {{orchestrator.resource.id}} by {{user.id}}"
+  - name: VM option change
+    event: "Dec 16 14:42:17 pve-01 pvedaemon[3322976]: <root@pam> update VM 101: -onboot 1"
+    expect:
+      event.action: config-modified
+      orchestrator.resource.id: "101"
+      process.command_line: "-onboot 1"
+    rules: []
+  - name: disk resize
+    event: "Dec 15 15:45:08 pve-01 qm[2827440]: <root@pam> update VM 101: resize --disk scsi0 --size 40G"
+    expect:
+      process.command_line: "resize --disk scsi0 --size 40G"
+    rules: []
+  - name: hookscript set
+    event: "Dec 19 14:20:00 pve-01 pvedaemon[3623970]: <ops@pve> update VM 101: -hookscript local:snippets/hook.pl"
+    expect:
+      process.command_line: "-hookscript local:snippets/hook.pl"
+    rules:
+      - "Proxmox VE hookscript or QEMU args set - VM {{orchestrator.resource.id}} by {{user.id}}"
+  - name: QEMU args set
+    event: "Dec 19 14:21:00 pve-01 pvedaemon[3623970]: <root@pam> update VM 101: -args -fw_cfg name=opt/example,string=1"
+    rules:
+      - "Proxmox VE hookscript or QEMU args set - VM {{orchestrator.resource.id}} by {{user.id}}"
+  - name: args removed is not args set
+    event: "Dec 19 14:22:00 pve-01 pvedaemon[3623970]: <root@pam> update VM 101: -delete args,hookscript"
+    rules: []
+  - name: snapshot rollback VM
+    event: "Dec 16 15:45:46 pve-01 qm[82732]: <root@pam> rollback snapshot VM 101: before-upgrade"
+    expect:
+      event.action: snapshot-rolled-back
+      orchestrator.resource.id: "101"
+      orchestrator.resource.name: before-upgrade
+    rules:
+      - "Proxmox VE snapshot rolled back - VM {{orchestrator.resource.id}} to {{orchestrator.resource.name}} by {{user.id}}"
+  - name: snapshot rollback container
+    event: "Dec 16 15:46:46 pve-01 pct[82740]: <root@pam> rollback snapshot LXC 201: before-upgrade"
+    expect:
+      event.action: snapshot-rolled-back
+      orchestrator.resource.id: "201"
+    rules:
+      - "Proxmox VE snapshot rolled back - VM {{orchestrator.resource.id}} to {{orchestrator.resource.name}} by {{user.id}}"
+  - name: snapshot deleted
+    event: "Dec 18 10:31:38 pve-01 pct[3123989]: <root@pam> delete snapshot VM 201: before-upgrade"
+    expect:
+      event.action: snapshot-deleted
+      orchestrator.resource.name: before-upgrade
+    rules:
+      - "Proxmox VE snapshot deleted - VM {{orchestrator.resource.id}} {{orchestrator.resource.name}} by {{user.id}}"
+  - name: backup started
+    event: "Dec 01 12:02:41 pve-01 vzdump[622305]: INFO: Starting Backup of VM 101 (qemu)"
+    expect:
+      event.action: backup-started
+      orchestrator.resource.id: "101"
+      orchestrator.resource.type: qemu
+    rules: []
+  - name: backup finished
+    event: "Dec 01 12:04:12 pve-01 vzdump[622305]: INFO: Finished Backup of VM 101 (00:01:31)"
+    expect:
+      event.action: backup-finished
+      event.outcome: success
+    rules: []
+  - name: backup failed
+    event: "Dec 01 12:05:00 pve-01 vzdump[622305]: ERROR: Backup of VM 102 failed - VM 102 not running"
+    expect:
+      event.action: backup-failed
+      event.outcome: failure
+      event.reason: VM 102 not running
+    rules:
+      - "Proxmox VE backup failed - VM {{orchestrator.resource.id}}"
+  - name: other journal lines are not claimed
+    event: "Dec 19 13:50:01 pve-01 CRON[12345]: pam_unix(cron:session): session opened for user root(uid=0) by root(uid=0)"
+    expect:
+      event.dataset: null
+    rules: []

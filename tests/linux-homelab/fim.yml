@@ -1,0 +1,131 @@
+# File integrity monitoring events in the shape the Wazuh agent sends them (location syscheck),
+# decoded by the standard space (wazuh-fim), then evaluated against the linux-homelab rules.
+decode_space: standard
+queue: 56
+location: syscheck
+cases:
+  - name: sudoers drop-in created
+    event: '{"collector":"file","module":"fim","data":{"event":{"created":"2026-12-19T12:10:00.000Z","type":"added"},"file":{"size":120,"permissions":["rw-r--r--"],"uid":"0","owner":"root","gid":"0","group":"root","inode":"131090","device":"2049","mtime":"2026-12-19T12:09:58.000Z","hash":{"md5":"d41d8cd98f00b204e9800998ecf8427e","sha1":"da39a3ee5e6b4b0d3255bfef95601890afd80709","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"path":"/etc/sudoers.d/90-backdoor","mode":"realtime"}}}'
+    expect:
+      wazuh.integration.name: wazuh-fim
+      file.path: /etc/sudoers.d/90-backdoor
+    rules:
+      - "Linux sudoers file created or modified - {{file.path}} on {{wazuh.agent.name}}"
+  - name: sudoers modified
+    event: '{"collector":"file","module":"fim","data":{"event":{"created":"2026-12-19T12:10:00.000Z","type":"modified"},"file":{"size":120,"permissions":["rw-r--r--"],"uid":"0","owner":"root","gid":"0","group":"root","inode":"131090","device":"2049","mtime":"2026-12-19T12:09:58.000Z","hash":{"md5":"d41d8cd98f00b204e9800998ecf8427e","sha1":"da39a3ee5e6b4b0d3255bfef95601890afd80709","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"path":"/etc/sudoers","mode":"realtime"}}}'
+    expect:
+      wazuh.integration.name: wazuh-fim
+      file.path: /etc/sudoers
+    rules:
+      - "Linux sudoers file created or modified - {{file.path}} on {{wazuh.agent.name}}"
+  - name: sudoers drop-in deleted is not matched
+    event: '{"collector":"file","module":"fim","data":{"event":{"created":"2026-12-19T12:10:00.000Z","type":"deleted"},"file":{"size":120,"permissions":["rw-r--r--"],"uid":"0","owner":"root","gid":"0","group":"root","inode":"131090","device":"2049","mtime":"2026-12-19T12:09:58.000Z","hash":{"md5":"d41d8cd98f00b204e9800998ecf8427e","sha1":"da39a3ee5e6b4b0d3255bfef95601890afd80709","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"path":"/etc/sudoers.d/90-backdoor","mode":"realtime"}}}'
+    expect:
+      wazuh.integration.name: wazuh-fim
+      file.path: /etc/sudoers.d/90-backdoor
+    rules: []
+  - name: sudoers.dist is not sudoers
+    event: '{"collector":"file","module":"fim","data":{"event":{"created":"2026-12-19T12:10:00.000Z","type":"modified"},"file":{"size":120,"permissions":["rw-r--r--"],"uid":"0","owner":"root","gid":"0","group":"root","inode":"131090","device":"2049","mtime":"2026-12-19T12:09:58.000Z","hash":{"md5":"d41d8cd98f00b204e9800998ecf8427e","sha1":"da39a3ee5e6b4b0d3255bfef95601890afd80709","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"path":"/etc/sudoers.dist","mode":"realtime"}}}'
+    expect:
+      wazuh.integration.name: wazuh-fim
+      file.path: /etc/sudoers.dist
+    rules: []
+  - name: systemd service created in /etc
+    event: '{"collector":"file","module":"fim","data":{"event":{"created":"2026-12-19T12:10:00.000Z","type":"added"},"file":{"size":120,"permissions":["rw-r--r--"],"uid":"0","owner":"root","gid":"0","group":"root","inode":"131090","device":"2049","mtime":"2026-12-19T12:09:58.000Z","hash":{"md5":"d41d8cd98f00b204e9800998ecf8427e","sha1":"da39a3ee5e6b4b0d3255bfef95601890afd80709","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"path":"/etc/systemd/system/update-helper.service","mode":"realtime"}}}'
+    expect:
+      wazuh.integration.name: wazuh-fim
+      file.path: /etc/systemd/system/update-helper.service
+    rules:
+      - "Linux systemd unit created in /etc - {{file.path}} on {{wazuh.agent.name}}"
+  - name: systemd timer created in /etc
+    event: '{"collector":"file","module":"fim","data":{"event":{"created":"2026-12-19T12:10:00.000Z","type":"added"},"file":{"size":120,"permissions":["rw-r--r--"],"uid":"0","owner":"root","gid":"0","group":"root","inode":"131090","device":"2049","mtime":"2026-12-19T12:09:58.000Z","hash":{"md5":"d41d8cd98f00b204e9800998ecf8427e","sha1":"da39a3ee5e6b4b0d3255bfef95601890afd80709","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"path":"/etc/systemd/system/update-helper.timer","mode":"realtime"}}}'
+    expect:
+      wazuh.integration.name: wazuh-fim
+      file.path: /etc/systemd/system/update-helper.timer
+    rules:
+      - "Linux systemd unit created in /etc - {{file.path}} on {{wazuh.agent.name}}"
+  - name: systemd drop-in override is not a new unit
+    event: '{"collector":"file","module":"fim","data":{"event":{"created":"2026-12-19T12:10:00.000Z","type":"added"},"file":{"size":120,"permissions":["rw-r--r--"],"uid":"0","owner":"root","gid":"0","group":"root","inode":"131090","device":"2049","mtime":"2026-12-19T12:09:58.000Z","hash":{"md5":"d41d8cd98f00b204e9800998ecf8427e","sha1":"da39a3ee5e6b4b0d3255bfef95601890afd80709","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"path":"/etc/systemd/system/ssh.service.d/override.conf","mode":"realtime"}}}'
+    expect:
+      wazuh.integration.name: wazuh-fim
+      file.path: /etc/systemd/system/ssh.service.d/override.conf
+    rules: []
+  - name: systemd unit modified is not matched
+    event: '{"collector":"file","module":"fim","data":{"event":{"created":"2026-12-19T12:10:00.000Z","type":"modified"},"file":{"size":120,"permissions":["rw-r--r--"],"uid":"0","owner":"root","gid":"0","group":"root","inode":"131090","device":"2049","mtime":"2026-12-19T12:09:58.000Z","hash":{"md5":"d41d8cd98f00b204e9800998ecf8427e","sha1":"da39a3ee5e6b4b0d3255bfef95601890afd80709","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"path":"/etc/systemd/system/update-helper.service","mode":"realtime"}}}'
+    expect:
+      wazuh.integration.name: wazuh-fim
+      file.path: /etc/systemd/system/update-helper.service
+    rules: []
+  - name: cron.d file created
+    event: '{"collector":"file","module":"fim","data":{"event":{"created":"2026-12-19T12:10:00.000Z","type":"added"},"file":{"size":120,"permissions":["rw-r--r--"],"uid":"0","owner":"root","gid":"0","group":"root","inode":"131090","device":"2049","mtime":"2026-12-19T12:09:58.000Z","hash":{"md5":"d41d8cd98f00b204e9800998ecf8427e","sha1":"da39a3ee5e6b4b0d3255bfef95601890afd80709","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"path":"/etc/cron.d/sync","mode":"realtime"}}}'
+    expect:
+      wazuh.integration.name: wazuh-fim
+      file.path: /etc/cron.d/sync
+    rules:
+      - "Linux cron job created or modified - {{file.path}} on {{wazuh.agent.name}}"
+  - name: system crontab modified
+    event: '{"collector":"file","module":"fim","data":{"event":{"created":"2026-12-19T12:10:00.000Z","type":"modified"},"file":{"size":120,"permissions":["rw-r--r--"],"uid":"0","owner":"root","gid":"0","group":"root","inode":"131090","device":"2049","mtime":"2026-12-19T12:09:58.000Z","hash":{"md5":"d41d8cd98f00b204e9800998ecf8427e","sha1":"da39a3ee5e6b4b0d3255bfef95601890afd80709","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"path":"/etc/crontab","mode":"realtime"}}}'
+    expect:
+      wazuh.integration.name: wazuh-fim
+      file.path: /etc/crontab
+    rules:
+      - "Linux cron job created or modified - {{file.path}} on {{wazuh.agent.name}}"
+  - name: user crontab created
+    event: '{"collector":"file","module":"fim","data":{"event":{"created":"2026-12-19T12:10:00.000Z","type":"added"},"file":{"size":120,"permissions":["rw-r--r--"],"uid":"0","owner":"root","gid":"0","group":"root","inode":"131090","device":"2049","mtime":"2026-12-19T12:09:58.000Z","hash":{"md5":"d41d8cd98f00b204e9800998ecf8427e","sha1":"da39a3ee5e6b4b0d3255bfef95601890afd80709","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"path":"/var/spool/cron/crontabs/admin","mode":"realtime"}}}'
+    expect:
+      wazuh.integration.name: wazuh-fim
+      file.path: /var/spool/cron/crontabs/admin
+    rules:
+      - "Linux cron job created or modified - {{file.path}} on {{wazuh.agent.name}}"
+  - name: cron.allow is not a job
+    event: '{"collector":"file","module":"fim","data":{"event":{"created":"2026-12-19T12:10:00.000Z","type":"modified"},"file":{"size":120,"permissions":["rw-r--r--"],"uid":"0","owner":"root","gid":"0","group":"root","inode":"131090","device":"2049","mtime":"2026-12-19T12:09:58.000Z","hash":{"md5":"d41d8cd98f00b204e9800998ecf8427e","sha1":"da39a3ee5e6b4b0d3255bfef95601890afd80709","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"path":"/etc/cron.allow","mode":"realtime"}}}'
+    expect:
+      wazuh.integration.name: wazuh-fim
+      file.path: /etc/cron.allow
+    rules: []
+  - name: ld.so.preload created
+    event: '{"collector":"file","module":"fim","data":{"event":{"created":"2026-12-19T12:10:00.000Z","type":"added"},"file":{"size":120,"permissions":["rw-r--r--"],"uid":"0","owner":"root","gid":"0","group":"root","inode":"131090","device":"2049","mtime":"2026-12-19T12:09:58.000Z","hash":{"md5":"d41d8cd98f00b204e9800998ecf8427e","sha1":"da39a3ee5e6b4b0d3255bfef95601890afd80709","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"path":"/etc/ld.so.preload","mode":"realtime"}}}'
+    expect:
+      wazuh.integration.name: wazuh-fim
+      file.path: /etc/ld.so.preload
+    rules:
+      - "Linux /etc/ld.so.preload created or modified on {{wazuh.agent.name}}"
+  - name: ld.so.conf is not ld.so.preload
+    event: '{"collector":"file","module":"fim","data":{"event":{"created":"2026-12-19T12:10:00.000Z","type":"modified"},"file":{"size":120,"permissions":["rw-r--r--"],"uid":"0","owner":"root","gid":"0","group":"root","inode":"131090","device":"2049","mtime":"2026-12-19T12:09:58.000Z","hash":{"md5":"d41d8cd98f00b204e9800998ecf8427e","sha1":"da39a3ee5e6b4b0d3255bfef95601890afd80709","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"path":"/etc/ld.so.conf","mode":"realtime"}}}'
+    expect:
+      wazuh.integration.name: wazuh-fim
+      file.path: /etc/ld.so.conf
+    rules: []
+  - name: pam.d file modified
+    event: '{"collector":"file","module":"fim","data":{"event":{"created":"2026-12-19T12:10:00.000Z","type":"modified"},"file":{"size":120,"permissions":["rw-r--r--"],"uid":"0","owner":"root","gid":"0","group":"root","inode":"131090","device":"2049","mtime":"2026-12-19T12:09:58.000Z","hash":{"md5":"d41d8cd98f00b204e9800998ecf8427e","sha1":"da39a3ee5e6b4b0d3255bfef95601890afd80709","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"path":"/etc/pam.d/common-auth","mode":"realtime"}}}'
+    expect:
+      wazuh.integration.name: wazuh-fim
+      file.path: /etc/pam.d/common-auth
+    rules:
+      - "Linux PAM configuration created or modified - {{file.path}} on {{wazuh.agent.name}}"
+  - name: root authorized_keys modified
+    event: '{"collector":"file","module":"fim","data":{"event":{"created":"2026-12-19T12:10:00.000Z","type":"modified"},"file":{"size":120,"permissions":["rw-r--r--"],"uid":"0","owner":"root","gid":"0","group":"root","inode":"131090","device":"2049","mtime":"2026-12-19T12:09:58.000Z","hash":{"md5":"d41d8cd98f00b204e9800998ecf8427e","sha1":"da39a3ee5e6b4b0d3255bfef95601890afd80709","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"path":"/root/.ssh/authorized_keys","mode":"realtime"}}}'
+    expect:
+      wazuh.integration.name: wazuh-fim
+      file.path: /root/.ssh/authorized_keys
+    rules:
+      - "Linux SSH authorized_keys created or modified - {{file.path}} on {{wazuh.agent.name}}"
+  - name: user authorized_keys created
+    event: '{"collector":"file","module":"fim","data":{"event":{"created":"2026-12-19T12:10:00.000Z","type":"added"},"file":{"size":120,"permissions":["rw-r--r--"],"uid":"0","owner":"root","gid":"0","group":"root","inode":"131090","device":"2049","mtime":"2026-12-19T12:09:58.000Z","hash":{"md5":"d41d8cd98f00b204e9800998ecf8427e","sha1":"da39a3ee5e6b4b0d3255bfef95601890afd80709","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"path":"/home/admin/.ssh/authorized_keys","mode":"realtime"}}}'
+    expect:
+      wazuh.integration.name: wazuh-fim
+      file.path: /home/admin/.ssh/authorized_keys
+    rules:
+      - "Linux SSH authorized_keys created or modified - {{file.path}} on {{wazuh.agent.name}}"
+  - name: known_hosts is not matched
+    event: '{"collector":"file","module":"fim","data":{"event":{"created":"2026-12-19T12:10:00.000Z","type":"modified"},"file":{"size":120,"permissions":["rw-r--r--"],"uid":"0","owner":"root","gid":"0","group":"root","inode":"131090","device":"2049","mtime":"2026-12-19T12:09:58.000Z","hash":{"md5":"d41d8cd98f00b204e9800998ecf8427e","sha1":"da39a3ee5e6b4b0d3255bfef95601890afd80709","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"path":"/home/admin/.ssh/known_hosts","mode":"realtime"}}}'
+    expect:
+      wazuh.integration.name: wazuh-fim
+      file.path: /home/admin/.ssh/known_hosts
+    rules: []
+  - name: unrelated file in /etc
+    event: '{"collector":"file","module":"fim","data":{"event":{"created":"2026-12-19T12:10:00.000Z","type":"modified"},"file":{"size":120,"permissions":["rw-r--r--"],"uid":"0","owner":"root","gid":"0","group":"root","inode":"131090","device":"2049","mtime":"2026-12-19T12:09:58.000Z","hash":{"md5":"d41d8cd98f00b204e9800998ecf8427e","sha1":"da39a3ee5e6b4b0d3255bfef95601890afd80709","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"path":"/etc/hostname","mode":"realtime"}}}'
+    expect:
+      wazuh.integration.name: wazuh-fim
+      file.path: /etc/hostname
+    rules: []

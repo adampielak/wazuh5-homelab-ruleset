@@ -1,0 +1,8 @@
+metadata:
+  title: homelab-core
+  author: wazuh.blog
+  description: Root decoder of the custom space. Events that no child decoder claims stay unclassified and are not indexed by the custom space.
+  references:
+    - https://documentation.wazuh.com/5.0/user-manual/data-analysis/detection-workflow.html
+category: unclassified
+enabled: true

@@ -1,0 +1,26 @@
+metadata:
+  title: Proxmox VE backup failed - VM {{orchestrator.resource.id}}
+  author: wazuh.blog
+  description: >-
+    vzdump could not back up a guest. The job sends an e-mail only if a notification target is set up,
+    and a backup that silently stopped working is found out on the day it is needed.
+  references:
+    - https://pve.proxmox.com/pve-docs/pve-admin-guide.html
+    - https://git.proxmox.com/?p=pve-manager.git;a=blob;f=PVE/VZDump.pm
+status: experimental
+level: medium
+enabled: true
+logsource:
+  product: proxmox-ve
+  category: process
+detection:
+  selection:
+    event.dataset: proxmox.ve
+    event.action: backup-failed
+  condition: selection
+falsepositives:
+  - Backup of a guest that was removed or locked by another task
+tags:
+  - attack.impact
+compliance:
+  nist_800_53: [CP-9]
