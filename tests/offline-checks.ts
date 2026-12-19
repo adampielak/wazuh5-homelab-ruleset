@@ -6,6 +6,8 @@ type Doc = Record<string, any>;
 
 /** plugins.alerting.monitor.max_monitors */
 const MAX_MONITORS = 10;
+/** Every page of a composite aggregation is one script compilation, and 75 in 5 minutes is the limit. */
+const MIN_PAGE = 1000;
 /** Fields that only change with the case, so a query on them cannot match an untouched finding. */
 const CASE_GUARD = /\bNOT\s+_exists_:wazuh\.case\.status\b/;
 
@@ -15,7 +17,8 @@ export function monitorProblems(m: Doc): string[] {
     for (const input of m.inputs) {
       const aggs: Doc = input.search.query.aggregations ?? input.search.query.aggs ?? {};
       for (const [name, agg] of Object.entries<Doc>(aggs))
-        if (!agg.composite) out.push(`aggregation ${name} must be composite: other kinds break the shared alert index`);
+        if (agg.composite && !(agg.composite.size >= MIN_PAGE)) out.push(`aggregation ${name} needs composite size ${MIN_PAGE} or more: small pages run into the script compilation limit`);
+        else if (!agg.composite) out.push(`aggregation ${name} must be composite: other kinds break the shared alert index`);
       for (const t of m.triggers) {
         const parent = t.bucket_level_trigger.condition.parent_bucket_path;
         if (!aggs[parent]) out.push(`parent_bucket_path ${parent} is not a top-level aggregation`);

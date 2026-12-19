@@ -7,6 +7,9 @@ on synthetic data. A run prints every step with the expected and the observed va
 |---|---|---|
 | `alerting-bucket-key.ts` | `terms` and `composite` bucket-level monitors cannot share the alert index: alerts of the second kind are lost without an error | OpenSearch 3.6.0 |
 | `doc-level-refire.ts` | a doc-level monitor raises its alert again after every update of the document, which includes every change of a case | OpenSearch 3.6.0 |
+| `login-order.ts` | which orders of failed and successful logins raise an alert: counting both, the example of the Wazuh documentation, and `monitors/login-after-failures.json` | OpenSearch 3.6.0 |
+| `composite-pages.ts` | a bucket-level monitor with many small pages runs into the script compilation limit and misses addresses | OpenSearch 3.6.0 |
+| `alert-lifecycle.ts` | a new attack from an address with an open alert creates no new alert, also when the alert is acknowledged | OpenSearch 3.6.0 |
 | `case-lost-comment.ts` | two analysts comment on one case, both saves return 200, one comment is gone | Wazuh 5.0.0 |
 | `active-response-case-edit.ts` | an Active Response monitor creates no request for a finding that has a case, and reports no error | Wazuh 5.0.0 |
 
@@ -28,7 +31,8 @@ OPENSEARCH_URL=http://127.0.0.1:19200 bun reproducers/alerting-bucket-key.ts
 docker stop reproducer
 ```
 
-The `checks` workflow runs both scripts this way.
+The `checks` workflow runs all five scripts this way. `login-order.ts` raises
+`script.max_compilations_rate` of the container, because it evaluates many monitors in a short time.
 
 ## On Wazuh
 

@@ -57,8 +57,12 @@ describe("rejected content", () => {
   test("bucket-level monitor grouping with terms or multi_terms", () => {
     expect(monitorProblems(bucket({ terms: {} }))).toHaveLength(1);
     expect(monitorProblems(bucket({ multi_terms: {} }))).toHaveLength(1);
-    expect(monitorProblems(bucket({ composite: {} }))).toEqual([]);
-    expect(monitorProblems(bucket({ composite: {} }, "by_host"))).toHaveLength(1);
+    expect(monitorProblems(bucket({ composite: { size: 1000 } }))).toEqual([]);
+    expect(monitorProblems(bucket({ composite: { size: 1000 } }, "by_host"))).toHaveLength(1);
+  });
+  test("composite aggregation with small pages", () => {
+    expect(monitorProblems(bucket({ composite: {} }))).toHaveLength(1);
+    expect(monitorProblems(bucket({ composite: { size: 100 } }))).toHaveLength(1);
   });
   test("doc-level monitor without the case condition, or with an index pattern", () => {
     expect(monitorProblems(doc("wazuh-findings-v5-other", 'wazuh.rule.level:"critical"'))).toHaveLength(1);

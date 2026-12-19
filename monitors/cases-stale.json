@@ -58,7 +58,7 @@
           "aggregations": {
             "by_case": {
               "composite": {
-                "size": 100,
+                "size": 1000,
                 "sources": [
                   {
                     "event": {

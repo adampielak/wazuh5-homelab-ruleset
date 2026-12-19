@@ -38,7 +38,7 @@
           "aggregations": {
             "by_case": {
               "composite": {
-                "size": 100,
+                "size": 1000,
                 "sources": [
                   { "event": { "terms": { "field": "event.doc_id" } } },
                   { "rule": { "terms": { "field": "wazuh.rule.title" } } },

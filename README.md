@@ -38,7 +38,7 @@ Monitors (`monitors/`):
 | File | Type | Alerts on |
 |---|---|---|
 | `auth-failures-per-source.json` | bucket-level | 10 authentication failures from one address in 10 minutes, any integration |
-| `login-after-failures.json` | bucket-level | 5 failures and a successful login from one address in 30 minutes, in any order |
+| `login-after-failures.json` | bucket-level | 5 failures in the 10 minutes before a successful login, from one address |
 | `new-critical-finding.json` | doc-level | a new finding with rule level critical that has no case |
 | `cases-unacknowledged.json` | bucket-level | a case with severity high or critical, or priority high or urgent, still `active` 30 minutes after it was opened |
 | `cases-stale.json` | bucket-level | an `active` or `acknowledged` case without an update for 24 hours |
@@ -116,8 +116,19 @@ mapping first and prints a warning in this case.
 index patterns. Keep its `NOT _exists_:wazuh.case.status` condition: a doc-level monitor evaluates a
 finding again after every change of its case.
 
-`login-after-failures.json` counts both kinds of events in one window and does not compare their times,
-so five failures after a successful login raise the same alert.
+`login-after-failures.json` counts the failures before each successful login in a `scripted_metric`.
+The order comes from `event.start`, the time in the log, and falls back to `@timestamp`, the time the
+event arrived. The query window is 30 minutes of arrival time, so failures that arrive a little after
+the login still count; the 10 minutes before the login are a separate parameter, `window_ms`. Up to
+commit c51a9da the monitor only counted both kinds of events, in any order.
+
+Keep `size` of the `composite` aggregations at 1000 or more. Every page of a monitor is one compilation
+of a script template, and OpenSearch allows 75 of them in 5 minutes for all monitors of a node. Above
+that a run stops with `Empty list doesn't contain element at index 0.`: addresses on later pages
+get no alert, and active alerts are not completed.
+
+An address has one open alert per trigger. Later attacks from it do not create another one, also when
+the alert is already acknowledged, until a run no longer finds the address in the window.
 
 ## Cases
 
@@ -145,7 +156,7 @@ decode the event with the Wazuh standard space first and then evaluate this inte
 the result, which is how `linux-homelab` is tested against the vendor decoders.
 
 `bun test` needs no installation. It checks the monitors and rules for the mistakes listed in this file
-(a `terms` aggregation, a doc-level query without the case condition, a space in `|re`, a rule without
+(a `terms` aggregation, small `composite` pages, a doc-level query without the case condition, a space in `|re`, a rule without
 a matching test) and runs `cases.ts` against a fake indexer. It does not evaluate decoders or rules.
 
 All examples use documentation addresses (RFC 5737) and made-up names.

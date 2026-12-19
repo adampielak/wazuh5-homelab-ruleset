@@ -21,7 +21,7 @@
           },
           "aggregations": {
             "by_source": {
-              "composite": { "size": 100, "sources": [{ "source_ip": { "terms": { "field": "source.ip" } } }] },
+              "composite": { "size": 1000, "sources": [{ "source_ip": { "terms": { "field": "source.ip" } } }] },
               "aggs": {
                 "failures": { "filter": { "term": { "event.action": "authentication-failure" } } },
                 "logins": {
@@ -29,11 +29,17 @@
                   "aggs": { "users": { "terms": { "field": "user.name", "size": 5 } } }
                 },
                 "integrations": { "terms": { "field": "wazuh.integration.name", "size": 5 } },
-                "over": {
-                  "bucket_selector": {
-                    "buckets_path": { "f": "failures._count", "s": "logins._count" },
-                    "script": "params.f >= 5 && params.s >= 1"
+                "failures_before_login": {
+                  "scripted_metric": {
+                    "params": { "window_ms": 600000 },
+                    "init_script": "state.failures = []; state.logins = [];",
+                    "map_script": "def time = doc['event.start'].size() > 0 ? doc['event.start'].value : doc['@timestamp'].value; long t = time.toInstant().toEpochMilli(); if (doc['event.action'].value == 'logged-in') { state.logins.add(t) } else { state.failures.add(t) }",
+                    "combine_script": "return state",
+                    "reduce_script": "int most = 0; for (a in states) { if (a == null) continue; for (login in a.logins) { int n = 0; for (b in states) { if (b == null) continue; for (failure in b.failures) { if (failure <= login && failure >= login - params.window_ms) { n++ } } } if (n > most) { most = n } } } return most;"
                   }
+                },
+                "over": {
+                  "bucket_selector": { "buckets_path": { "n": "failures_before_login.value" }, "script": "params.n >= 5" }
                 }
               }
             }
@@ -45,12 +51,12 @@
   "triggers": [
     {
       "bucket_level_trigger": {
-        "name": "5 or more failures and a successful login from one address in 30 minutes",
+        "name": "5 or more failures in the 10 minutes before a successful login from the same address",
         "severity": "1",
         "condition": {
-          "buckets_path": { "f": "failures._count", "s": "logins._count" },
+          "buckets_path": { "n": "failures_before_login.value" },
           "parent_bucket_path": "by_source",
-          "script": { "source": "params.f >= 5 && params.s >= 1", "lang": "painless" }
+          "script": { "source": "params.n >= 5", "lang": "painless" }
         },
         "actions": []
       }
