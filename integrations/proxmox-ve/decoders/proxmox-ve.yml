@@ -94,7 +94,7 @@ normalize:
       - "rollback snapshot VM <orchestrator.resource.id>: <orchestrator.resource.name>"
       - "rollback snapshot LXC <orchestrator.resource.id>: <orchestrator.resource.name>"
     map:
-      - event.action: snapshot-rolled-back
+      - event.action: snapshot-restored
       - event.category: array_append(configuration)
       - event.type: array_append(change)
       - event.outcome: success
