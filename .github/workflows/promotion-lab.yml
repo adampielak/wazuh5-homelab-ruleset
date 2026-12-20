@@ -8,8 +8,6 @@ on:
       rounds:
         description: release-and-rollback rounds
         default: "3"
-  push:
-    branches: [lab/promotion-timing]
 
 permissions:
   contents: read

@@ -185,6 +185,19 @@ what `cm.ts wait` waits out. A decoder the engine rejects fails `deploy` with th
 a wrong decoder mapping, rule or expected value fails `test`, which prints the field or rule that
 differs.
 
+The manual `promotion-lab` workflow (`ci/promotion-lab.ts`) measures what CI does not do: promotion
+test -> custom and rollback. On the same throwaway stack it promotes the repository content (A),
+then three times releases a faulty decoder (B) and rolls back to A, sending a Proxmox VE probe
+event into the manager's engine every 5 seconds. In
+[run 50575297834](https://github.com/adampielak/wazuh5-homelab-ruleset/actions/runs/50575297834)
+the release commands (`deploy`, `promote draft`, `promote test`) took 3.5–5.8 s, while the manager
+started decoding with the new version 81–102 s after `promote test` returned, for releases and
+rollbacks alike; the manager log shows the custom space synced on a fixed two-minute cycle
+(`analysisd.cm_sync_interval`, 120 s by default in the 5.0.0 source). The first promotion into an
+empty custom space applied within about 5 s. All 71 probes decoded by A once the detector existed had a finding, none of the
+69 decoded by B. The lab runs the indexer with a 3 GB heap: with 1 GB the parent circuit breaker
+rejects searches with HTTP 429 about five minutes after start, when the manager downloads IOC lists.
+
 All examples use documentation addresses (RFC 5737) and made-up names.
 
 ## Known limits of Wazuh 5.0.0
