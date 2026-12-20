@@ -16,6 +16,7 @@
  * attribute in double quotes and after another attribute.
  * Part 5: standard rules on Defender 1116/1117 in every integration, the Defender event against every
  * standard integration, and whether an unanchored |re in a standard rule matches inside or at the end of a value.
+ * Part 6: every event against every standard integration, not only the Windows ones.
  * Part 3, inventory: the standard Windows integrations with their decoders and rules, and the event IDs
  * the rules select, so the Sysmon event IDs without a rule can be listed offline.
  *
@@ -196,6 +197,21 @@ for (const [variant, image, name] of [
   const titles = (d.json?.message?.matches ?? []).map((m: Doc) => m.rule?.title ?? m.title);
   result.reSemantics.push({ variant, processName: pick(n.output, "process.name"), args: pick(n.output, "process.args"), http: d.status, titles });
   console.log(`  ${variant}: process.name=${pick(n.output, "process.name")} matches=${JSON.stringify(titles)}`);
+}
+
+console.log("\nPart 6: every event against every standard integration, queue 102, location EventChannel");
+result.coverageAll = [];
+for (const ev of EVENTS) {
+  const n = await normalize(ev.xml, 102, "EventChannel");
+  const matches: Doc = {};
+  for (const i of allIntegrations) {
+    const d = await api("POST", `${CM}/logtest/detection`, { space: "standard", integration: i.id, input: n.output });
+    const list = d.json?.message?.matches ?? [];
+    if (d.status !== 200 || d.json?.message?.status !== "success") matches[i.metadata?.title] = { http: d.status };
+    else if (list.length) matches[i.metadata?.title] = list.map((m: Doc) => m.rule?.title ?? m.title);
+  }
+  result.coverageAll.push({ event: ev.name, matches });
+  console.log(`  ${ev.name}: ${JSON.stringify(matches).slice(0, 700)}`);
 }
 
 result.finished = new Date().toISOString();
