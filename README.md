@@ -20,6 +20,7 @@ Tested on Wazuh 5.0.0 (all-in-one, Ubuntu 24.04 agent), RouterOS 7.26, Proxmox V
 | `mikrotik-routeros` | network-activity | RouterOS 7 syslog with topics | 8 |
 | `proxmox-ve` | system-activity | pvedaemon, pveproxy, pvescheduler, qm, pct, vzdump from journald | 8 |
 | `linux-homelab` | system-activity | none: uses the standard space decoders (wazuh-fim, system-auth) | 8 |
+| `windows-homelab` | system-activity | none: uses the standard space decoders (windows, EventChannel) | 2 |
 
 Rules per integration:
 
@@ -32,6 +33,11 @@ Rules per integration:
 - **linux-homelab**: sudoers changed, systemd unit created in /etc, cron job created or changed,
   /etc/ld.so.preload created or changed, PAM configuration changed, SSH authorized_keys changed,
   interactive root shell through sudo, SSH login accepted from a public address.
+- **windows-homelab**: PowerShell started with an encoded command (Sysmon 1, Security 4688), service
+  installed from outside the Windows and Program Files folders or from a Temp folder (System 7045,
+  high; the standard `normalized-host` rule reports every new service at low). Defender 1116 and
+  1117 need no rule here: the standard `normalized-threats` rule covers them. The Sysmon and Defender
+  channels need collectors/windows-homelab/agent.conf.
 
 Monitors (`monitors/`):
 
@@ -198,6 +204,31 @@ empty custom space applied within about 5 s. All 71 probes decoded by A once the
 69 decoded by B. The lab runs the indexer with a 3 GB heap: with 1 GB the parent circuit breaker
 rejects searches with HTTP 429 about five minutes after start, when the manager downloads IOC lists.
 
+The manual `windows-lab` workflow (`ci/windows-lab.ts`, events in `ci/windows-events.ts`) checks
+how the standard space handles Windows EventChannel events before any custom rule is written. It
+sends ten synthetic events (Security 4625, 4688, 4720; Sysmon 1, 3, 11, 13; PowerShell 4104;
+System 7045; Defender 1116) as the 5.0.0 agent does: the event XML on one line, queue 102 (`f`,
+the EventChannel queue byte) and location `EventChannel`. In
+[run 50617775497](https://github.com/adampielak/wazuh5-homelab-ruleset/actions/runs/50617775497)
+queue and location made no difference: 4625 and Sysmon 1 sent with queue 102, 49 or 1 and location
+`EventChannel`, `windows-eventlog` or a file path went through the same decoders
+(`windows-event`, then the channel decoder) with the same result, because `windows-event` checks
+only that the raw event starts with `<Event xmlns=` and names the Microsoft event schema. In
+[run 50621183659](https://github.com/adampielak/wazuh5-homelab-ruleset/actions/runs/50621183659)
+the same 4625 with a leading space, without `xmlns` or with another attribute before it stopped at
+`core-wazuh-message`; single or double quotes around `xmlns` made no difference.
+
+All ten events were normalized. Checked against all 135 standard integrations
+([run 50622770054](https://github.com/adampielak/wazuh5-homelab-ruleset/actions/runs/50622770054)),
+six matched a standard rule: 4625 and 4104 in their Windows integrations, the Sysmon 13 Run key in
+three integrations, and 4720, 7045 and Defender 1116 only through the cross-source `normalized-*`
+integrations, which match ECS fields from any source (`New user account created`, low;
+`System service installed`, low; `Malware file detected`, high). Sysmon 3 and 11 matched nothing
+with the made-up process and path, and the Sysmon 1 and 4688 rules describe specific tools, so an
+encoded PowerShell command line matched none of them. A coverage check that runs detection only
+against the source's own integrations misses the `normalized-*` rules. The lab runs the indexer
+with a 3 GB heap (`ci/windows-lab-compose.yml`) and retries on HTTP 429.
+
 All examples use documentation addresses (RFC 5737) and made-up names.
 
 ## Known limits of Wazuh 5.0.0
@@ -206,6 +237,14 @@ All examples use documentation addresses (RFC 5737) and made-up names.
   monitors instead of rules.
 - In a Sigma `|re` pattern a space becomes the literal `_ws_` and `\/` breaks the `/.../`
   delimiter, so the rule silently never matches. Write spaces and slashes as `.`.
+- A Sigma `|re` pattern matches anywhere in the value: `-[eE]` matches `-ExecutionPolicy`, and the
+  standard rule pattern for `dism.exe` matches `notdism.exe` and `dism.exe.bak`
+  ([run 50621333881](https://github.com/adampielak/wazuh5-homelab-ruleset/actions/runs/50621333881)).
+  Anchor patterns with `^` and `$`.
+- Because of the two limits above, the Windows lab rules bound a folder name with
+  `[^a-zA-Z0-9._]` instead of a backslash: `C:\WindowsOld\` does not count as the Windows folder,
+  but `C:\Windows Old\` and `C:\Windows-old\` still do, and a file name such as
+  `temp-helper.exe` counts as a Temp folder.
 - The indexer accepts only fields defined in the Wazuh Common Schema templates
   (`dynamic: strict_allow_templates`), so decoders map to existing fields only.
 - Events that reach the manager before it loads newly promoted content are decoded by the old

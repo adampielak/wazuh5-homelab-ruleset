@@ -1,0 +1,58 @@
+metadata:
+  title: Windows service installed from outside the Windows and Program Files folders - {{service.name}} on {{wazuh.agent.name}}
+  author: wazuh.blog
+  description: >-
+    System 7045 from the Service Control Manager: a new service whose image path is not under the
+    Windows folder or Program Files, or is under any Temp folder. Microsoft recommends watching for
+    exactly this in the Security 4697 event ("Service File Name" not in %windir% or Program Files);
+    7045 sits in the System log, which the Wazuh agent reads by default, and needs no audit policy.
+    The standard normalized-host rule "System service installed" reports every 7045 at low; this rule
+    raises the suspicious ones to high. The standard windows-security rule on 4697 needs the audit
+    policy and checks a fixed list of writable folders. The folder patterns are anchored at the start (an optional
+    leading quote allowed), so C:\Users\x\Windows\ does not pass as the Windows folder, and each folder name
+    must be followed by a character that is not a letter, digit, dot or underscore, so C:\WindowsOld\,
+    C:\Windows.old\ and C:\Program FilesEvil\ do not pass either. A backslash cannot be written safely in a
+    |re pattern that also has to work in the detector, so a folder such as C:\Windows-old\ or
+    C:\Windows Old\ still passes as the Windows folder. Temp must be bounded the same way, so
+    attempt.exe is not Temp, but a name such as temp-helper.exe or my-temp-service.exe still
+    counts as Temp and gives a finding.
+  references:
+    - https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4697
+    - https://attack.mitre.org/techniques/T1543/003/
+status: experimental
+level: high
+enabled: true
+logsource:
+  product: windows-homelab
+  category: service_installation
+detection:
+  selection:
+    event.dataset: system
+    event.code: "7045"
+  filter_system:
+    process.executable|re:
+      - "^.?[cC]:.[wW][iI][nN][dD][oO][wW][sS][^a-zA-Z0-9._].*$"
+      - "^.?%[sS][yY][sS][tT][eE][mM][rR][oO][oO][tT]%.*$"
+      - "^.?%[wW][iI][nN][dD][iI][rR]%.*$"
+      - "^.[sS][yY][sS][tT][eE][mM][rR][oO][oO][tT][^a-zA-Z0-9._].*$"
+      - "^[sS][yY][sS][tT][eE][mM]32[^a-zA-Z0-9._].*$"
+      - "^.?[cC]:.[pP][rR][oO][gG][rR][aA][mM].[fF][iI][lL][eE][sS][^a-zA-Z0-9._].*$"
+  selection_temp:
+    process.executable|re: "^.*[^a-zA-Z0-9._][tT][eE][mM][pP][^a-zA-Z0-9._].*$"
+  condition: selection and (selection_temp or not filter_system)
+falsepositives:
+  - Software that installs its service under ProgramData or a user profile; exclude it by
+    service.name and the exact process.executable, not by the folder.
+tags:
+  - attack.persistence
+  - attack.t1543.003
+mitre:
+  tactic:
+    id: [TA0003, TA0004]
+    name: [Persistence, Privilege Escalation]
+  technique:
+    id: [T1543]
+    name: [Create or Modify System Process]
+  subtechnique:
+    id: [T1543.003]
+    name: [Windows Service]

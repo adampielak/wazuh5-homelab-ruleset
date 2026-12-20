@@ -6,11 +6,12 @@ integrations:
   - mikrotik-routeros
   - proxmox-ve
   - linux-homelab
+  - windows-homelab
 policy:
   metadata:
     title: Custom space
     author: wazuh.blog
-    description: Homelab detection content for Wazuh 5 (MikroTik RouterOS, Proxmox VE, Linux).
+    description: Homelab detection content for Wazuh 5 (MikroTik RouterOS, Proxmox VE, Linux, Windows).
     documentation: https://github.com/adampielak/wazuh5-homelab-ruleset
     references:
       - https://documentation.wazuh.com/5.0/user-manual/data-analysis/detection-workflow.html

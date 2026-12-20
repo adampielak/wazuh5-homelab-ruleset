@@ -1,0 +1,62 @@
+metadata:
+  title: Windows PowerShell started with an encoded command - {{user.name}} on {{wazuh.agent.name}}
+  author: wazuh.blog
+  description: >-
+    powershell.exe or pwsh.exe started with -EncodedCommand or a short form of it (-e, -ec as listed
+    for pwsh, and the prefixes -en to -encodedcommand). The pwsh parser (GetSwitchKey) takes -, the
+    en dash, the em dash, the horizontal bar or / as the switch character and drops a second dash
+    identical to the first (--enc, two en dashes), so the pattern lists exactly those prefixes.
+    A slash cannot be written in a |re pattern, so the pattern uses the range [.-0], which also
+    admits . and 0 as the first character (.enc, 0enc). Wazuh 5.0.0 matches
+    |re anywhere in the value, so each pattern is anchored with ^ and $; without them
+    -ExecutionPolicy matches -e.
+    The command is Base64 of UTF-16LE text, so nothing in the command line says what it does.
+    Reads Sysmon 1 and Security 4688 (4688 carries
+    the command line only when "Include command line in process creation events" is on). The
+    standard Sysmon and 4688 rules name specific tools; none of them matches an encoded command.
+  references:
+    - https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_pwsh
+    - https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_powershell_exe
+    - https://github.com/PowerShell/PowerShell/blob/v7.7.1/src/Microsoft.PowerShell.ConsoleHost/host/msh/CommandLineParameterParser.cs
+    - https://attack.mitre.org/techniques/T1059/001/
+status: experimental
+level: high
+enabled: true
+logsource:
+  product: windows-homelab
+  category: process_creation
+detection:
+  selection_source:
+    event.dataset:
+      - sysmon
+      - security
+    event.action: started
+  selection_name:
+    process.name|re:
+      - "^[pP][oO][wW][eE][rR][sS][hH][eE][lL][lL].[eE][xX][eE]$"
+      - "^[pP][wW][sS][hH].[eE][xX][eE]$"
+  selection_pe:
+    process.pe.original_file_name|re:
+      - "^[pP][oO][wW][eE][rR][sS][hH][eE][lL][lL].[eE][xX][eE]$"
+      - "^[pP][wW][sS][hH].[dD][lL][lL]$"
+  selection_encoded:
+    process.args|re: "^(-|[.-0]|–|—|―|--|––|——|――)[eE]([cC]|[nN]([cC]([oO]([dD]([eE]([dD]([cC]([oO]([mM]([mM]([aA]([nN]([dD])?)?)?)?)?)?)?)?)?)?)?)?)?$"
+  condition: selection_source and (selection_name or selection_pe) and selection_encoded
+falsepositives:
+  - Management and deployment tools that pass scripts as -EncodedCommand to avoid quoting problems;
+    exclude them by process.parent.executable after you have seen which ones run in your network.
+tags:
+  - attack.execution
+  - attack.t1059.001
+  - attack.defense-evasion
+  - attack.t1027
+mitre:
+  tactic:
+    id: [TA0002, TA0005]
+    name: [Execution, Defense Evasion]
+  technique:
+    id: [T1059, T1027]
+    name: [Command and Scripting Interpreter, Obfuscated Files or Information]
+  subtechnique:
+    id: [T1059.001]
+    name: [PowerShell]
