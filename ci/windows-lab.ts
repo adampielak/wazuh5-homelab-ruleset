@@ -12,6 +12,8 @@
  * location ("EventChannel" as the agent sends it, "windows-eventlog" as engine-test sends it, a file path).
  * Part 2, coverage: every event with queue 102 and location "EventChannel", then /logtest/detection
  * against each standard Windows integration.
+ * Part 4, the decoder check: one 4625 event with a leading space, without the xmlns attribute, with the
+ * attribute in double quotes and after another attribute.
  * Part 3, inventory: the standard Windows integrations with their decoders and rules, and the event IDs
  * the rules select, so the Sysmon event IDs without a rule can be listed offline.
  *
@@ -133,6 +135,24 @@ for (const ev of EVENTS) {
   result.coverage.push({ event: ev.name, expectation: ev.note, ...n, summary: n.output ? summary(n.output) : {}, matches });
   console.log(`  ${ev.name}: ${JSON.stringify(n.output ? summary(n.output) : n.error).slice(0, 300)}`);
   console.log(`    matches: ${JSON.stringify(matches).slice(0, 600)}`);
+}
+
+console.log("\nPart 4: the windows-event/0 check, variants of one 4625 event");
+const base = EVENTS.find((e) => e.name === "security-4625-failed-logon")!.xml;
+const NS = base.match(/^<Event( xmlns=(['"])[^'"]+\2)>/)![1];
+const variants: Record<string, string> = {
+  "as sent": base,
+  "leading space": " " + base,
+  "no xmlns attribute": base.replace(NS, ""),
+  "xmlns in double quotes": base.replace(NS, NS.replaceAll("'", '"')),
+  "another attribute before xmlns": base.replace("<Event" + NS, '<Event lang="en"' + NS),
+};
+result.xmlnsGate = [];
+for (const [variant, xml] of Object.entries(variants)) {
+  const n = await normalize(xml, 102, "EventChannel");
+  const s = n.output ? summary(n.output) : {};
+  result.xmlnsGate.push({ variant, ...n, summary: s });
+  console.log(`  ${variant}: HTTP ${n.http} decoders=${JSON.stringify(s["wazuh.decoders"] ?? pick(n.output, "wazuh.integration.decoders"))} event.code=${s["event.code"]}`);
 }
 
 result.finished = new Date().toISOString();
