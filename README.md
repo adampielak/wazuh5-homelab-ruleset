@@ -21,6 +21,7 @@ Tested on Wazuh 5.0.0 (all-in-one, Ubuntu 24.04 agent), RouterOS 7.26, Proxmox V
 | `proxmox-ve` | system-activity | pvedaemon, pveproxy, pvescheduler, qm, pct, vzdump from journald | 8 |
 | `linux-homelab` | system-activity | none: uses the standard space decoders (wazuh-fim, system-auth) | 8 |
 | `windows-homelab` | system-activity | none: uses the standard space decoders (windows, EventChannel) | 2 |
+| `nginx-homelab` | applications | none: uses the standard space decoders (apache-access for the access log, nginx-error) | 9 |
 
 Rules per integration:
 
@@ -38,6 +39,13 @@ Rules per integration:
   high; the standard `normalized-host` rule reports every new service at low). Defender 1116 and
   1117 need no rule here: the standard `normalized-threats` rule covers them. The Sysmon and Defender
   channels need collectors/windows-homelab/agent.conf.
+- **nginx-homelab**: encoded path traversal, JNDI lookup string in the request, request for a
+  secret or credentials file, such a file served with status 200, PHP file requested from an upload
+  directory, CONNECT request (access log); basic authentication failure, rate limit rejection,
+  ModSecurity denial (error log). The standard space decodes the nginx access log with the
+  apache-http integration (`event.dataset: apache-access`) and applies its rules; these rules cover
+  what those do not. The standard nginx integration only decodes the error log and ships disabled:
+  `standard_enable` in ruleset.yml makes `cm.ts deploy` enable it.
 
 Monitors (`monitors/`):
 
@@ -48,6 +56,8 @@ Monitors (`monitors/`):
 | `new-critical-finding.json` | doc-level | a new finding with rule level critical that has no case |
 | `cases-unacknowledged.json` | bucket-level | a case with severity high or critical, or priority high or urgent, still `active` 30 minutes after it was opened |
 | `cases-stale.json` | bucket-level | an `active` or `acknowledged` case without an update for 24 hours |
+| `web-findings-per-source.json` | bucket-level | 5 findings in `wazuh-findings-v5-applications` from one address in 10 minutes |
+| `web-errors-per-source.json` | bucket-level | 50 web responses with status 4xx to one address in 5 minutes |
 
 ## Layout
 

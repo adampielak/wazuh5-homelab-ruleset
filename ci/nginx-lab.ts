@@ -119,6 +119,7 @@ for (const ev of EVENTS) {
 // an agent's log line, and the lab reads what reached wazuh-events-v5-applications and which
 // findings (standard apache-http detector and the custom one) came out of it.
 console.log("\nPart 5: end to end");
+try {
 const ROOT = join(import.meta.dir, "..");
 const MANAGER = process.env.LAB_MANAGER_CONTAINER ?? "single-node-wazuh.manager";
 function run(cmd: string[], stdin?: string, check = true): string {
@@ -129,7 +130,7 @@ function run(cmd: string[], stdin?: string, check = true): string {
 }
 const e2e: Doc = { steps: [] };
 result.e2e = e2e;
-for (const args of [["deploy", "nginx-homelab"], ["promote", "draft"], ["test", "nginx-homelab"], ["promote", "test"], ["detector", "nginx-homelab"], ["monitor", "web-findings-per-source.json", "web-errors-per-source.json"]]) {
+for (const args of [["deploy"], ["promote", "draft"], ["test", "nginx-homelab"], ["promote", "test"], ["detector", "nginx-homelab"], ["monitor", "web-findings-per-source.json", "web-errors-per-source.json"]]) {
   const t = Date.now();
   const p = Bun.spawnSync(["bun", "scripts/cm.ts", ...args], { cwd: ROOT, stdout: "pipe", stderr: "pipe" });
   const out = p.stdout.toString() + p.stderr.toString();
@@ -209,6 +210,11 @@ for (const h of mons.json?.hits?.hits ?? []) {
   const buckets = tr.flatMap((t) => Object.values(t.agg_result_buckets ?? {}) as Doc[]).map((b) => ({ key: b.bucket_keys ?? b.bucket?.key, n: b.bucket?.doc_count }));
   e2e.monitors.push({ name: h._source?.name, http: r.status, error: r.json?.error ?? r.json?.input_results?.error, buckets });
   console.log(`  monitor ${h._source?.name}: HTTP ${r.status} ${JSON.stringify(buckets)} ${r.json?.input_results?.error ?? ""}`);
+}
+} catch (e) {
+  result.e2eError = String((e as Error)?.stack ?? e);
+  console.error(`Part 5 failed: ${result.e2eError}`);
+  process.exitCode = 1;
 }
 
 result.finished = new Date().toISOString();
