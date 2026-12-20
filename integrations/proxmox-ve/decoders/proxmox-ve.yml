@@ -85,7 +85,7 @@ normalize:
       - "update CT <orchestrator.resource.id>: <process.command_line>"
     map:
       - event.action: config-modified
-      - event.category: array_append(configuration)
+      - event.category: array_append(configuration
       - event.type: array_append(change)
       - event.outcome: success
 
