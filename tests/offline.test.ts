@@ -60,6 +60,21 @@ describe("rejected content", () => {
     expect(monitorProblems(bucket({ composite: { size: 1000 } }))).toEqual([]);
     expect(monitorProblems(bucket({ composite: { size: 1000 } }, "by_host"))).toHaveLength(1);
   });
+  test("threshold in bucket_selector differs from the trigger", () => {
+    const withSelector = (selector: string, trigger: string) => ({
+      monitor_type: "bucket_level_monitor",
+      inputs: [{ search: { query: { aggregations: { by_source: { composite: { size: 1000 }, aggs: { over: { bucket_selector: { buckets_path: { n: "_count" }, script: selector } } } } } } } }],
+      triggers: [{ bucket_level_trigger: { condition: { parent_bucket_path: "by_source", buckets_path: { n: "_count" }, script: { source: trigger } } } }],
+    });
+    expect(monitorProblems(withSelector("params.n >= 5", "params.n >= 3"))).toHaveLength(1);
+    expect(monitorProblems(withSelector("params.n >= 5", "params.n >= 5"))).toEqual([]);
+  });
+  test("reduce_script with nested loops over states", () => {
+    const reduce = (script: string) =>
+      bucket({ composite: { size: 1000 }, aggs: { m: { scripted_metric: { reduce_script: script } } } });
+    expect(monitorProblems(reduce("for (a in states) { for (b in states) { } }"))).toHaveLength(1);
+    expect(monitorProblems(reduce("for (s in states) { } for (x in all) { }"))).toEqual([]);
+  });
   test("composite aggregation with small pages", () => {
     expect(monitorProblems(bucket({ composite: {} }))).toHaveLength(1);
     expect(monitorProblems(bucket({ composite: { size: 100 } }))).toHaveLength(1);

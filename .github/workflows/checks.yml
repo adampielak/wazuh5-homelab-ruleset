@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        reproducer: [alerting-bucket-key, doc-level-refire, login-order, composite-pages, alert-lifecycle]
+        reproducer: [alerting-bucket-key, doc-level-refire, login-order, composite-pages, alert-lifecycle, loop-limit]
     services:
       opensearch: # 3.6.0, the version in Wazuh 5.0.0
         image: opensearchproject/opensearch@sha256:b5dd1512af2a99748c942cfbbd7f32162623336b210667d0fc6333c6321f171d

@@ -20,9 +20,26 @@ export function monitorProblems(m: Doc): string[] {
         if (agg.composite && !(agg.composite.size >= MIN_PAGE)) out.push(`aggregation ${name} needs composite size ${MIN_PAGE} or more: small pages run into the script compilation limit`);
         else if (!agg.composite) out.push(`aggregation ${name} must be composite: other kinds break the shared alert index`);
       for (const t of m.triggers) {
-        const parent = t.bucket_level_trigger.condition.parent_bucket_path;
+        const condition = t.bucket_level_trigger.condition;
+        const parent = condition.parent_bucket_path;
         if (!aggs[parent]) out.push(`parent_bucket_path ${parent} is not a top-level aggregation`);
+        // A bucket_selector drops the buckets the trigger never sees: the same threshold must be in both places
+        for (const [name, sub] of Object.entries<Doc>(aggs[parent]?.aggs ?? aggs[parent]?.aggregations ?? {})) {
+          const sel = sub.bucket_selector;
+          if (sel && JSON.stringify(sel.buckets_path) === JSON.stringify(condition.buckets_path) && String(sel.script?.source ?? sel.script) !== String(condition.script?.source))
+            out.push(`bucket_selector ${name} and the trigger use different conditions: ${sel.script?.source ?? sel.script} vs ${condition.script?.source}`);
+        }
       }
+      // A reduce_script that walks states inside a loop over states compares every pair of events
+      // and fails the whole search at the Painless loop limit (about 1,000,000 statements)
+      const visit = (node: unknown): void => {
+        if (!node || typeof node !== "object") return;
+        const reduce = (node as Doc).scripted_metric?.reduce_script;
+        if (typeof reduce === "string" && (reduce.match(/\bin\s+states\b/g) ?? []).length > 1)
+          out.push("reduce_script loops over states more than once: nested loops hit the Painless loop limit");
+        Object.values(node as Doc).forEach(visit);
+      };
+      visit(aggs);
     }
   } else if (m.monitor_type === "doc_level_monitor" || m.monitor_type === "active_response_monitor") {
     for (const { doc_level_input: input } of m.inputs) {

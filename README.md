@@ -122,6 +122,17 @@ event arrived. The query window is 30 minutes of arrival time, so failures that 
 the login still count; the 10 minutes before the login are a separate parameter, `window_ms`. Up to
 commit c51a9da the monitor only counted both kinds of events, in any order.
 
+The `reduce_script` sorts the failures and the logins of an address and walks both lists once. The
+first version compared every login with every failure. Painless stops a script after about 1,000,000
+loop statements, so at about 1000 failures and 1000 logins of one address the whole search failed:
+the monitor reported an input error with an empty message, created no alert, and no other address
+got an alert in that run either. `reproducers/loop-limit.ts` shows both scripts on the same events.
+The sorted version still keeps the time of every failure and login of an address from the window in
+memory.
+
+The threshold `params.n >= 5` is in two places: the `bucket_selector` that drops addresses below it
+and the trigger. Change both together; `bun test` rejects a monitor where they differ.
+
 Keep `size` of the `composite` aggregations at 1000 or more. Every page of a monitor is one compilation
 of a script template, and OpenSearch allows 75 of them in 5 minutes for all monitors of a node. Above
 that a run stops with `Empty list doesn't contain element at index 0.`: addresses on later pages

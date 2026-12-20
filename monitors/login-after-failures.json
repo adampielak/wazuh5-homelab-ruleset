@@ -35,7 +35,7 @@
                     "init_script": "state.failures = []; state.logins = [];",
                     "map_script": "def time = doc['event.start'].size() > 0 ? doc['event.start'].value : doc['@timestamp'].value; long t = time.toInstant().toEpochMilli(); if (doc['event.action'].value == 'logged-in') { state.logins.add(t) } else { state.failures.add(t) }",
                     "combine_script": "return state",
-                    "reduce_script": "int most = 0; for (a in states) { if (a == null) continue; for (login in a.logins) { int n = 0; for (b in states) { if (b == null) continue; for (failure in b.failures) { if (failure <= login && failure >= login - params.window_ms) { n++ } } } if (n > most) { most = n } } } return most;"
+                    "reduce_script": "List failures = new ArrayList(); List logins = new ArrayList(); for (s in states) { if (s == null) continue; failures.addAll(s.failures); logins.addAll(s.logins); } Collections.sort(failures); Collections.sort(logins); int most = 0; int first = 0; int next = 0; for (login in logins) { while (next < failures.size() && failures.get(next) <= login) { next++ } while (first < next && failures.get(first) < login - params.window_ms) { first++ } if (next - first > most) { most = next - first } } return most;"
                   }
                 },
                 "over": {
