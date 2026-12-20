@@ -13,7 +13,9 @@ metadata:
     must be followed by a character that is not a letter, digit, dot or underscore, so C:\WindowsOld\,
     C:\Windows.old\ and C:\Program FilesEvil\ do not pass either. A backslash cannot be written safely in a
     |re pattern that also has to work in the detector, so a folder such as C:\Windows-old\ or
-    C:\Windows Old\ still passes as the Windows folder. Temp must be a whole path element.
+    C:\Windows Old\ still passes as the Windows folder. Temp must be bounded the same way, so
+    attempt.exe is not Temp, but a name such as temp-helper.exe or my-temp-service.exe still
+    counts as Temp and gives a finding.
   references:
     - https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4697
     - https://attack.mitre.org/techniques/T1543/003/

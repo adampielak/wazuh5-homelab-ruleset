@@ -243,7 +243,8 @@ All examples use documentation addresses (RFC 5737) and made-up names.
   Anchor patterns with `^` and `$`.
 - Because of the two limits above, the Windows lab rules bound a folder name with
   `[^a-zA-Z0-9._]` instead of a backslash: `C:\WindowsOld\` does not count as the Windows folder,
-  but `C:\Windows Old\` and `C:\Windows-old\` still do.
+  but `C:\Windows Old\` and `C:\Windows-old\` still do, and a file name such as
+  `temp-helper.exe` counts as a Temp folder.
 - The indexer accepts only fields defined in the Wazuh Common Schema templates
   (`dynamic: strict_allow_templates`), so decoders map to existing fields only.
 - Events that reach the manager before it loads newly promoted content are decoded by the old
