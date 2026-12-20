@@ -17,6 +17,7 @@
  * Part 5: standard rules on Defender 1116/1117 in every integration, the Defender event against every
  * standard integration, and whether an unanchored |re in a standard rule matches inside or at the end of a value.
  * Part 6: every event against every standard integration, not only the Windows ones.
+ * Part 7: the rules of the normalized-* integrations, which match on ECS fields from any source.
  * Part 3, inventory: the standard Windows integrations with their decoders and rules, and the event IDs
  * the rules select, so the Sysmon event IDs without a rule can be listed offline.
  *
@@ -202,6 +203,18 @@ for (const [variant, image, name] of [
   const titles = (d.json?.message?.matches ?? []).map((m: Doc) => m.rule?.title ?? m.title);
   result.reSemantics.push({ variant, processName: pick(n.output, "process.name"), args: pick(n.output, "process.args"), http: d.status, titles });
   console.log(`  ${variant}: process.name=${pick(n.output, "process.name")} matches=${JSON.stringify(titles)}`);
+}
+
+console.log("\nPart 7: rules of the cross-source normalized-* integrations");
+result.normalized = {};
+for (const i of allIntegrations.filter((x) => /^normalized-/.test(x.metadata?.title ?? ""))) {
+  const list = (i.rules ?? []).map((id: string) => ruleById.get(id)).filter(Boolean);
+  result.normalized[i.metadata.title] = list.map((r: Doc) => ({ id: r.id, title: r.metadata?.title, level: r.level, status: r.status, detection: r.detection }));
+  console.log(`  ${i.metadata.title}: ${list.length} rules`);
+  for (const r of list) {
+    const d = JSON.stringify(r.detection ?? {});
+    if (/service-installed|7045|4697|4720|user-created|creation|EncodedCommand|powershell/i.test(d + (r.metadata?.title ?? ""))) console.log(`    ${r.level} | ${r.metadata?.title} | ${d.slice(0, 400)}`);
+  }
 }
 
 console.log("\nPart 6: every event against every standard integration, queue 102, location EventChannel");
