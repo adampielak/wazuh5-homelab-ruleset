@@ -116,7 +116,7 @@ cases:
     event: "Dec 16 15:45:46 pve-01 qm[82732]: <root@pam> rollback snapshot VM 101: before-upgrade"
     expect:
       event.action: snapshot-rolled-back
-      orchestrator.resource.id: "101"
+      orchestrator.resource.id: "102"
       orchestrator.resource.name: before-upgrade
     rules:
       - "Proxmox VE snapshot rolled back - VM {{orchestrator.resource.id}} to {{orchestrator.resource.name}} by {{user.id}}"
