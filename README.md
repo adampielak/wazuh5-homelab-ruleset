@@ -47,6 +47,7 @@ Monitors (`monitors/`):
 
 ```
 ruleset.yml                          custom space settings and integration order
+ci/                                  compose override and certificate nodes for the engine workflow
 integrations/<name>/integration.yml  integration metadata and category
 integrations/<name>/decoders/*.yml   engine decoders, one per file
 integrations/<name>/rules/*.yml      Sigma rules, one per file
@@ -79,6 +80,7 @@ bun scripts/cm.ts promote test       # test -> custom: the manager loads it with
 bun scripts/cm.ts detector           # one Security Analytics detector per integration
 bun scripts/cm.ts monitor            # create or update the monitors in monitors/
 bun scripts/cm.ts status             # content per space
+bun scripts/cm.ts wait 900           # wait until the engine has the standard space (fresh install, CI)
 ```
 
 `deploy` and `test` take integration names to limit the run (`bun scripts/cm.ts test proxmox-ve`).
@@ -170,6 +172,18 @@ the result, which is how `linux-homelab` is tested against the vendor decoders.
 `bun test` needs no installation. It checks the monitors and rules for the mistakes listed in this file
 (a `terms` aggregation, small `composite` pages, a doc-level query without the case condition, a space in `|re`, a rule without
 a matching test) and runs `cases.ts` against a fake indexer. It does not evaluate decoders or rules.
+
+The `engine` workflow (`.github/workflows/engine.yml`) evaluates them. On every pull request that
+touches `integrations/`, `tests/`, `ruleset.yml`, `scripts/cm.ts` or `ci/`, it starts the Wazuh
+indexer and manager 5.0.0 from [wazuh-docker](https://github.com/wazuh/wazuh-docker) (single-node,
+without the dashboard) on a GitHub-hosted runner, then runs `cm.ts wait`, `deploy`, `promote draft`
+and `test`. Content goes no further than the test space. The first green run took about two minutes
+([run 50564420150](https://github.com/adampielak/wazuh5-homelab-ruleset/actions/runs/50564420150)). A fresh
+indexer loads the standard space into the engine about half a minute after the standard decoders
+are indexed; before that, logtest answers `The 'standard' environment does not exist.`, which is
+what `cm.ts wait` waits out. A decoder the engine rejects fails `deploy` with the engine's message;
+a wrong decoder mapping, rule or expected value fails `test`, which prints the field or rule that
+differs.
 
 All examples use documentation addresses (RFC 5737) and made-up names.
 

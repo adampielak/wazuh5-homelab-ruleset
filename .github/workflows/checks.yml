@@ -1,6 +1,6 @@
 name: checks
 
-# None of these jobs runs Wazuh. Decoders and rules are tested with `cm.ts test` on an installation,
+# None of these jobs runs Wazuh. Decoders and rules are tested with `cm.ts test` by engine.yml,
 # and the two reproducers that need the Wazuh case endpoint are run by hand.
 on:
   push:

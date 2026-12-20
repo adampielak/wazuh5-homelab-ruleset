@@ -1,0 +1,14 @@
+# Node names from wazuh-docker docs/ref/getting-started/deployment/single-node.md (step 4).
+# No agent connects in CI, so the manager certificate only needs the Compose name.
+nodes:
+  indexer:
+    - name: wazuh.indexer
+      dns: "wazuh.indexer"
+  manager:
+    - name: wazuh.manager
+      ip: "127.0.0.1"
+      dns:
+        - "wazuh.manager"
+  dashboard:
+    - name: wazuh.dashboard
+      dns: "wazuh.dashboard"
