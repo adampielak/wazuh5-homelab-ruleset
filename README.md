@@ -198,6 +198,20 @@ empty custom space applied within about 5 s. All 71 probes decoded by A once the
 69 decoded by B. The lab runs the indexer with a 3 GB heap: with 1 GB the parent circuit breaker
 rejects searches with HTTP 429 about five minutes after start, when the manager downloads IOC lists.
 
+The manual `windows-lab` workflow (`ci/windows-lab.ts`, events in `ci/windows-events.ts`) checks
+how the standard space handles Windows EventChannel events before any custom rule is written. It
+sends ten synthetic events (Security 4625, 4688, 4720; Sysmon 1, 3, 11, 13; PowerShell 4104;
+System 7045; Defender 1116) as the 5.0.0 agent does: the event XML on one line, queue 102 (`f`,
+the EventChannel queue byte) and location `EventChannel`. In
+[run 50617775497](https://github.com/adampielak/wazuh5-homelab-ruleset/actions/runs/50617775497)
+queue and location made no difference: 4625 and Sysmon 1 sent with queue 102, 49 or 1 and location
+`EventChannel`, `windows-eventlog` or a file path went through the same decoders
+(`windows-event`, then the channel decoder) with the same result, because `windows-event` checks
+only that the raw event starts with `<Event xmlns=` and names the Microsoft event schema. All ten
+events were normalized, but only 4625, the Sysmon 13 Run key and the 4104 download cradle matched a
+standard rule. No standard rule names 4720, 7045, Defender 1116 or Sysmon 3, and the Sysmon 1 and
+4688 rules describe specific tools, so an encoded PowerShell command line matched none of them.
+
 All examples use documentation addresses (RFC 5737) and made-up names.
 
 ## Known limits of Wazuh 5.0.0

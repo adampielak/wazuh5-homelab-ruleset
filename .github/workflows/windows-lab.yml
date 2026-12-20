@@ -4,8 +4,6 @@ name: windows-lab
 # Manual only. Synthetic events only; nothing leaves the runner except the JSON artifact.
 on:
   workflow_dispatch:
-  push:
-    branches: [lab/windows-logtest]
 
 permissions:
   contents: read
