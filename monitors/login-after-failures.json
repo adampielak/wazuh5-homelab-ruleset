@@ -21,7 +21,7 @@
           },
           "aggregations": {
             "by_source": {
-              "composite": { "size": 1000, "sources": [{ "source_ip": { "terms": { "field": "source.ip" } } }] },
+              "composite": { "size": 10, "sources": [{ "source_ip": { "terms": { "field": "source.ip" } } }] },
               "aggs": {
                 "failures": { "filter": { "term": { "event.action": "authentication-failure" } } },
                 "logins": {
