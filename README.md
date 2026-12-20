@@ -12,6 +12,20 @@ deleted; any sudo call) or depend on Sysmon for Linux. The articles in the
 
 Tested on Wazuh 5.0.0 (all-in-one, Ubuntu 24.04 agent), RouterOS 7.26, Proxmox VE 9.3.
 
+## Articles
+
+English, with the Polish version in brackets:
+
+- [Wazuh 5 custom ruleset as code: decoders, Sigma, tests and detectors](https://wazuh.blog/en/blog/wazuh-5-custom-ruleset/) ([PL](https://wazuh.blog/blog/wazuh-5-wlasny-ruleset/))
+- [Wazuh 5 and MikroTik RouterOS: decoder, Sigma rules and tests](https://wazuh.blog/en/blog/wazuh-5-mikrotik-routeros/) ([PL](https://wazuh.blog/blog/wazuh-5-mikrotik-routeros/))
+- [Wazuh 5 and Proxmox VE: journald decoder, Sigma rules and tests](https://wazuh.blog/en/blog/wazuh-5-proxmox-ve/) ([PL](https://wazuh.blog/blog/wazuh-5-proxmox-ve/))
+- [Wazuh 5 and Linux: Sigma rules for sudo, SSH and FIM without a custom decoder](https://wazuh.blog/en/blog/wazuh-5-linux-sudo-ssh-fim/) ([PL](https://wazuh.blog/blog/wazuh-5-linux-sudo-ssh-fim/))
+- [Wazuh 5 and Windows: what the vendor rules catch and how to add your own](https://wazuh.blog/en/blog/wazuh-5-windows-detection/) ([PL](https://wazuh.blog/blog/wazuh-5-windows-detekcja/))
+- [Wazuh 5 and nginx: what the vendor rules detect and what they miss](https://wazuh.blog/en/blog/wazuh-5-nginx-detection/) ([PL](https://wazuh.blog/blog/wazuh-5-nginx-detekcja/))
+- [Wazuh 5: event correlation and thresholds in Alerting monitors](https://wazuh.blog/en/blog/wazuh-5-event-correlation-alerting/) ([PL](https://wazuh.blog/blog/wazuh-5-korelacja-zdarzen-alerting/))
+- [Wazuh 5 Case Management: how cases work and what they lack](https://wazuh.blog/en/blog/wazuh-5-case-management/) ([PL](https://wazuh.blog/blog/wazuh-5-sprawy-case-management/))
+- [Wazuh 5 in CI/CD: ruleset tests on the real engine, promotion and rollback](https://wazuh.blog/en/blog/wazuh-5-ruleset-ci-cd-testing/) ([PL](https://wazuh.blog/blog/wazuh-5-testowanie-rulesetu-ci-cd/))
+
 ## Contents
 
 | Integration | Category (index) | Decoder | Rules |
