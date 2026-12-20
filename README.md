@@ -241,6 +241,9 @@ All examples use documentation addresses (RFC 5737) and made-up names.
   standard rule pattern for `dism.exe` matches `notdism.exe` and `dism.exe.bak`
   ([run 50621333881](https://github.com/adampielak/wazuh5-homelab-ruleset/actions/runs/50621333881)).
   Anchor patterns with `^` and `$`.
+- Because of the two limits above, the Windows lab rules bound a folder name with
+  `[^a-zA-Z0-9._]` instead of a backslash: `C:\WindowsOld\` does not count as the Windows folder,
+  but `C:\Windows Old\` and `C:\Windows-old\` still do.
 - The indexer accepts only fields defined in the Wazuh Common Schema templates
   (`dynamic: strict_allow_templates`), so decoders map to existing fields only.
 - Events that reach the manager before it loads newly promoted content are decoded by the old

@@ -9,7 +9,11 @@ metadata:
     The standard normalized-host rule "System service installed" reports every 7045 at low; this rule
     raises the suspicious ones to high. The standard windows-security rule on 4697 needs the audit
     policy and checks a fixed list of writable folders. The folder patterns are anchored at the start (an optional
-    leading quote allowed), so C:\Users\x\Windows\ does not pass as the Windows folder.
+    leading quote allowed), so C:\Users\x\Windows\ does not pass as the Windows folder, and each folder name
+    must be followed by a character that is not a letter, digit, dot or underscore, so C:\WindowsOld\,
+    C:\Windows.old\ and C:\Program FilesEvil\ do not pass either. A backslash cannot be written safely in a
+    |re pattern that also has to work in the detector, so a folder such as C:\Windows-old\ or
+    C:\Windows Old\ still passes as the Windows folder. Temp must be a whole path element.
   references:
     - https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4697
     - https://attack.mitre.org/techniques/T1543/003/
@@ -25,14 +29,14 @@ detection:
     event.code: "7045"
   filter_system:
     process.executable|re:
-      - "^.?[cC]:.[wW][iI][nN][dD][oO][wW][sS]..*$"
+      - "^.?[cC]:.[wW][iI][nN][dD][oO][wW][sS][^a-zA-Z0-9._].*$"
       - "^.?%[sS][yY][sS][tT][eE][mM][rR][oO][oO][tT]%.*$"
       - "^.?%[wW][iI][nN][dD][iI][rR]%.*$"
-      - "^.[sS][yY][sS][tT][eE][mM][rR][oO][oO][tT]..*$"
-      - "^[sS][yY][sS][tT][eE][mM]32..*$"
-      - "^.?[cC]:.[pP][rR][oO][gG][rR][aA][mM].[fF][iI][lL][eE][sS].*$"
+      - "^.[sS][yY][sS][tT][eE][mM][rR][oO][oO][tT][^a-zA-Z0-9._].*$"
+      - "^[sS][yY][sS][tT][eE][mM]32[^a-zA-Z0-9._].*$"
+      - "^.?[cC]:.[pP][rR][oO][gG][rR][aA][mM].[fF][iI][lL][eE][sS][^a-zA-Z0-9._].*$"
   selection_temp:
-    process.executable|re: ".*.[tT][eE][mM][pP]..*"
+    process.executable|re: "^.*[^a-zA-Z0-9._][tT][eE][mM][pP][^a-zA-Z0-9._].*$"
   condition: selection and (selection_temp or not filter_system)
 falsepositives:
   - Software that installs its service under ProgramData or a user profile; exclude it by
