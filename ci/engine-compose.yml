@@ -1,0 +1,8 @@
+# Overrides for wazuh-docker single-node in CI: publish the indexer on loopback so that
+# scripts/cm.ts can reach the Content Manager API, and use a 1 GB heap.
+services:
+  wazuh.indexer:
+    ports:
+      - "127.0.0.1:9200:9200"
+    environment:
+      - OPENSEARCH_JAVA_OPTS=-Xms1g -Xmx1g

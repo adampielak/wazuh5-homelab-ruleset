@@ -7,6 +7,7 @@
  *   bun scripts/cm.ts promote <draft|test>      promote draft -> test or test -> custom
  *   bun scripts/cm.ts test [integration...]     run tests/<integration>/*.yml through /logtest (test space)
  *   bun scripts/cm.ts status                    list content per space
+ *   bun scripts/cm.ts wait [seconds]            wait until the draft policy and the standard decoders exist (CI)
  *   bun scripts/cm.ts detector [integration...] create or update a detector per integration (custom space rules)
  *   bun scripts/cm.ts monitor [file...]         create or update the Alerting monitors in monitors/*.json
  *
@@ -355,6 +356,27 @@ async function alertMapping() {
     );
 }
 
+/** A fresh install creates the spaces and loads the standard content after the indexer is up. */
+async function wait(seconds = 900) {
+  const end = Date.now() + seconds * 1000;
+  let last = "";
+  while (Date.now() < end) {
+    const state: string[] = [];
+    for (const [kind, space] of [["policies", "draft"], ["decoders", "standard"]]) {
+      const r = await api("POST", `/wazuh-threatintel-${kind}/_count`, { query: { term: { "space.name": space } } }).catch(
+        (e) => ({ status: 0, json: String(e) }),
+      );
+      state.push(`${kind}/${space}: ${r.status === 200 ? r.json.count : "HTTP " + r.status}`);
+    }
+    const line = state.join(", ");
+    if (line !== last) console.log(line);
+    last = line;
+    if (state.every((s) => /: [1-9]\d*$/.test(s))) return;
+    await Bun.sleep(10_000);
+  }
+  throw new Error(`Content Manager not ready after ${seconds}s (${last})`);
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 try {
   if (cmd === "deploy") await deploy(rest);
@@ -363,8 +385,9 @@ try {
   else if (cmd === "status") await status();
   else if (cmd === "detector") await detector(rest);
   else if (cmd === "monitor") await monitor(rest);
+  else if (cmd === "wait") await wait(rest[0] ? Number(rest[0]) : undefined);
   else {
-    console.error("usage: bun scripts/cm.ts <deploy|promote|test|status|detector|monitor> [args]");
+    console.error("usage: bun scripts/cm.ts <deploy|promote|test|status|detector|monitor|wait> [args]");
     process.exit(2);
   }
 } catch (e) {

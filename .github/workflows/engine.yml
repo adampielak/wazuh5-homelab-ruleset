@@ -1,0 +1,68 @@
+name: engine
+
+# Decoders, rules and tests/ against the Wazuh 5.0.0 engine: a throwaway single-node indexer and
+# manager from wazuh-docker (no dashboard), content deployed to the draft space, promoted to test,
+# then every logtest case. Nothing is promoted to custom: that stays a manual step on a real install.
+on:
+  pull_request:
+    paths: [integrations/**, tests/**, ruleset.yml, scripts/cm.ts, ci/**, .github/workflows/engine.yml]
+  push:
+    branches: [main]
+    paths: [integrations/**, tests/**, ruleset.yml, scripts/cm.ts, ci/**, .github/workflows/engine.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  logtest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      SN: wazuh-docker/single-node
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: wazuh/wazuh-docker
+          ref: c52c319e18519f680576519608d8de30558aaf7b # v5.0.0
+          path: wazuh-docker
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - name: Certificates and passwords
+        working-directory: ${{ env.SN }}
+        run: |
+          curl -fsS -o wazuh-certs-tool.sh https://packages.wazuh.com/production/5.x/installation-assistant/wazuh-certs-tool-5.0.0.sh
+          echo "087ad70b9a5e5801c9958e525f1a6b2b44b1f4d8b24ef291c4dc37426612de8a  wazuh-certs-tool.sh" | sha256sum -c -
+          cp "$GITHUB_WORKSPACE/ci/engine-certs.yml" config.yml
+          sudo bash ../tools/utils/deployment/certificates-conf.sh --cert --copy --priv
+          sudo bash ../tools/utils/deployment/credentials-conf.sh
+      - name: Start indexer and manager
+        working-directory: ${{ env.SN }}
+        run: |
+          echo "127.0.0.1 wazuh.indexer" | sudo tee -a /etc/hosts
+          docker compose -f docker-compose.yml -f "$GITHUB_WORKSPACE/ci/engine-compose.yml" up -d --wait --wait-timeout 600 wazuh.indexer wazuh.manager
+          sudo cat config/root-ca/certs/root-ca.pem > "$RUNNER_TEMP/root-ca.pem"
+          sudo grep '^WAZUH_INDEXER_ADMIN_PASSWORD=' config/credentials/indexer.env | cut -d= -f2- > "$RUNNER_TEMP/admin-password"
+          chmod 600 "$RUNNER_TEMP/admin-password"
+      - name: Deploy, promote draft, test
+        env:
+          WAZUH_INDEXER_URL: https://wazuh.indexer:9200
+          WAZUH_INDEXER_USER: admin
+          WAZUH_INDEXER_PASSWORD_FILE: ${{ runner.temp }}/admin-password
+          WAZUH_INDEXER_CA: ${{ runner.temp }}/root-ca.pem
+        run: |
+          bun scripts/cm.ts wait 900
+          bun scripts/cm.ts deploy
+          bun scripts/cm.ts promote draft
+          bun scripts/cm.ts status
+          bun scripts/cm.ts test
+      - if: failure()
+        working-directory: ${{ env.SN }}
+        run: |
+          docker compose ps
+          docker compose logs --tail 200 wazuh.indexer wazuh.manager
