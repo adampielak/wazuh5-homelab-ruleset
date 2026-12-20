@@ -1,0 +1,13 @@
+metadata:
+  title: windows-homelab
+  author: wazuh.blog
+  description: >-
+    Rules for Windows hosts on top of the events the Wazuh standard space already decodes from the
+    EventChannel (Security, System, Sysmon, Microsoft Defender). No decoders of its own. They cover
+    events the standard rules leave out: encoded PowerShell command lines, services installed from
+    outside the Windows and Program Files folders, and Defender malware detections.
+  references:
+    - https://documentation.wazuh.com/5.0/user-manual/capabilities/log-data-collection/index.html
+    - https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon
+category: system-activity
+enabled: true

@@ -20,6 +20,7 @@ Tested on Wazuh 5.0.0 (all-in-one, Ubuntu 24.04 agent), RouterOS 7.26, Proxmox V
 | `mikrotik-routeros` | network-activity | RouterOS 7 syslog with topics | 8 |
 | `proxmox-ve` | system-activity | pvedaemon, pveproxy, pvescheduler, qm, pct, vzdump from journald | 8 |
 | `linux-homelab` | system-activity | none: uses the standard space decoders (wazuh-fim, system-auth) | 8 |
+| `windows-homelab` | system-activity | none: uses the standard space decoders (windows, EventChannel) | 3 |
 
 Rules per integration:
 
@@ -32,6 +33,9 @@ Rules per integration:
 - **linux-homelab**: sudoers changed, systemd unit created in /etc, cron job created or changed,
   /etc/ld.so.preload created or changed, PAM configuration changed, SSH authorized_keys changed,
   interactive root shell through sudo, SSH login accepted from a public address.
+- **windows-homelab**: PowerShell started with an encoded command (Sysmon 1, Security 4688), service
+  installed from outside the Windows and Program Files folders (System 7045), Microsoft Defender
+  malware detection (1116). The Sysmon and Defender channels need collectors/windows-homelab/agent.conf.
 
 Monitors (`monitors/`):
 
