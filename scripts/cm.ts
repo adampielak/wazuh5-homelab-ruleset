@@ -7,7 +7,7 @@
  *   bun scripts/cm.ts promote <draft|test>      promote draft -> test or test -> custom
  *   bun scripts/cm.ts test [integration...]     run tests/<integration>/*.yml through /logtest (test space)
  *   bun scripts/cm.ts status                    list content per space
- *   bun scripts/cm.ts wait [seconds]            wait until the draft policy and the standard decoders exist (CI)
+ *   bun scripts/cm.ts wait [seconds]            wait until the draft policy exists and the Engine has the standard space (CI)
  *   bun scripts/cm.ts detector [integration...] create or update a detector per integration (custom space rules)
  *   bun scripts/cm.ts monitor [file...]         create or update the Alerting monitors in monitors/*.json
  *
@@ -222,20 +222,23 @@ async function test(args: string[]) {
         };
         let out: Doc;
         let matches: Doc[];
+        let engineError: string | undefined;
         if (suite.decode_space) {
           // Rules over events that another space decodes (e.g. the Wazuh standard space):
           // decode there, then run this integration's rules on the decoded event.
           const n = await must("POST", `${CM}/logtest/normalization`, { space: suite.decode_space, ...raw });
           out = n.message?.output ?? {};
+          engineError = n.message?.error?.message ?? n.message?.error;
           const d = await must("POST", `${CM}/logtest/detection`, { space: "test", integration: integ.id, input: out });
           matches = d.message?.matches ?? [];
         } else {
           const r = await must("POST", `${CM}/logtest`, { space: "test", integration: integ.id, ...raw });
           out = r.message?.normalization?.output ?? r.normalization?.output ?? {};
           matches = r.message?.detection?.matches ?? r.detection?.matches ?? [];
+          engineError = r.message?.normalization?.error?.message ?? r.message?.normalization?.error;
         }
         const titles = matches.map((m) => m.rule?.title ?? m.title);
-        const errors: string[] = [];
+        const errors: string[] = engineError ? [`engine: ${typeof engineError === "string" ? engineError : JSON.stringify(engineError)}`] : [];
         for (const [k, v] of Object.entries(c.expect ?? {})) {
           const a = pick(out, k);
           if (!same(a, v)) errors.push(`${k}: expected ${JSON.stringify(v)}, got ${JSON.stringify(a)}`);
@@ -356,7 +359,11 @@ async function alertMapping() {
     );
 }
 
-/** A fresh install creates the spaces and loads the standard content after the indexer is up. */
+/**
+ * A fresh install creates the spaces and downloads the standard content after the indexer is up,
+ * and the Content Manager loads the standard space into the Engine later, on a cluster-state event.
+ * Until then logtest answers "The 'standard' environment does not exist."
+ */
 async function wait(seconds = 900) {
   const end = Date.now() + seconds * 1000;
   let last = "";
@@ -368,10 +375,20 @@ async function wait(seconds = 900) {
       );
       state.push(`${kind}/${space}: ${r.status === 200 ? r.json.count : "HTTP " + r.status}`);
     }
+    const probe = await api("POST", `${CM}/logtest/normalization`, {
+      space: "standard",
+      queue: 49,
+      location: "/var/log/syslog",
+      event: "ci readiness probe",
+      trace_level: "NONE",
+    }).catch((e) => ({ status: 0, json: String(e) }));
+    const m = probe.json?.message;
+    const err = m?.error?.message ?? m?.error ?? (typeof m === "string" ? m : undefined);
+    state.push(`engine/standard: ${probe.status === 200 && !err ? "loaded" : `HTTP ${probe.status} ${typeof err === "string" ? err : JSON.stringify(err)}`}`);
     const line = state.join(", ");
     if (line !== last) console.log(line);
     last = line;
-    if (state.every((s) => /: [1-9]\d*$/.test(s))) return;
+    if (state.every((s) => /: ([1-9]\d*|loaded)$/.test(s))) return;
     await Bun.sleep(10_000);
   }
   throw new Error(`Content Manager not ready after ${seconds}s (${last})`);
