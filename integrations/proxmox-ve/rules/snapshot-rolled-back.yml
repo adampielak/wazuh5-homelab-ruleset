@@ -18,7 +18,7 @@ logsource:
 detection:
   selection:
     event.dataset: proxmox.ve
-    event.action: snapshot-rolled-back
+    event.action: snapshot-rollback
   condition: selection
 falsepositives:
   - Test environments that are reset to a known state
