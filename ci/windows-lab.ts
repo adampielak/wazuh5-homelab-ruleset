@@ -14,6 +14,8 @@
  * against each standard Windows integration.
  * Part 4, the decoder check: one 4625 event with a leading space, without the xmlns attribute, with the
  * attribute in double quotes and after another attribute.
+ * Part 5: standard rules on Defender 1116/1117 in every integration, the Defender event against every
+ * standard integration, and whether an unanchored |re in a standard rule matches inside or at the end of a value.
  * Part 3, inventory: the standard Windows integrations with their decoders and rules, and the event IDs
  * the rules select, so the Sysmon event IDs without a rule can be listed offline.
  *
@@ -153,6 +155,47 @@ for (const [variant, xml] of Object.entries(variants)) {
   const s = n.output ? summary(n.output) : {};
   result.xmlnsGate.push({ variant, ...n, summary: s });
   console.log(`  ${variant}: HTTP ${n.http} decoders=${JSON.stringify(s["wazuh.decoders"] ?? pick(n.output, "wazuh.integration.decoders"))} event.code=${s["event.code"]}`);
+}
+
+console.log("\nPart 5a: standard rules on Defender 1116/1117 or malware, in every integration");
+const allIntegrations = await standardDocs("integrations");
+const integrationOf = new Map<string, string>();
+for (const i of allIntegrations) for (const id of i.rules ?? []) integrationOf.set(id, i.metadata?.title);
+result.malwareRules = rules
+  .filter((r) => /malware/i.test(r.metadata?.title ?? "") || /"(1116|1117)"|malware-(detected|quarantined)/.test(JSON.stringify(r.detection ?? {})))
+  .map((r) => ({ integration: integrationOf.get(r.id) ?? null, id: r.id, title: r.metadata?.title, detection: r.detection }));
+for (const r of result.malwareRules) console.log(`  ${r.integration} | ${r.title} | ${JSON.stringify(r.detection).slice(0, 300)}`);
+
+console.log("\nPart 5b: the Defender 1116 event against every standard integration");
+const defender = await normalize(EVENTS.find((e) => e.name.startsWith("defender-1116"))!.xml, 102, "EventChannel");
+result.defenderAll = {};
+for (const i of allIntegrations) {
+  const d = await api("POST", `${CM}/logtest/detection`, { space: "standard", integration: i.id, input: defender.output });
+  const list = d.json?.message?.matches ?? [];
+  if (d.status !== 200 || d.json?.message?.status !== "success") result.defenderAll[i.metadata?.title] = { http: d.status, message: d.json?.message ?? d.json };
+  else if (list.length) result.defenderAll[i.metadata?.title] = list.map((m: Doc) => m.rule?.title ?? m.title);
+}
+console.log(`  ${allIntegrations.length} integrations, matches: ${JSON.stringify(result.defenderAll).slice(0, 800)}`);
+
+console.log("\nPart 5c: |re semantics, the standard rule on dism.exe /Get-Intl (unanchored [dD][iI][sS][mM][.][eE][xX][eE])");
+const sysmon1 = EVENTS.find((e) => e.name === "sysmon-1-process-create")!.xml;
+const dism = (image: string, name: string) =>
+  sysmon1
+    .replace(/<Data Name='Image'>[^<]*</, `<Data Name='Image'>C:\\Windows\\System32\\${image}<`)
+    .replace(/<Data Name='OriginalFileName'>[^<]*</, `<Data Name='OriginalFileName'>${name}<`)
+    .replace(/<Data Name='CommandLine'>[^<]*</, `<Data Name='CommandLine'>${image} /online /Get-Intl<`);
+const sysmonInt = allIntegrations.find((i) => i.metadata?.title === "windows-sysmon");
+result.reSemantics = [];
+for (const [variant, image, name] of [
+  ["dism.exe (control)", "Dism.exe", "DISM.EXE"],
+  ["prefix: notdism.exe", "notdism.exe", "notdism.exe"],
+  ["suffix: dism.exe.bak", "dism.exe.bak", "dism.exe.bak"],
+]) {
+  const n = await normalize(dism(image, name), 102, "EventChannel");
+  const d = await api("POST", `${CM}/logtest/detection`, { space: "standard", integration: sysmonInt.id, input: n.output });
+  const titles = (d.json?.message?.matches ?? []).map((m: Doc) => m.rule?.title ?? m.title);
+  result.reSemantics.push({ variant, processName: pick(n.output, "process.name"), args: pick(n.output, "process.args"), http: d.status, titles });
+  console.log(`  ${variant}: process.name=${pick(n.output, "process.name")} matches=${JSON.stringify(titles)}`);
 }
 
 result.finished = new Date().toISOString();
