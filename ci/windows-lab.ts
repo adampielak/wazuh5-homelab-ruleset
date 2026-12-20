@@ -1,0 +1,140 @@
+#!/usr/bin/env bun
+/**
+ * windows-lab.ts: how the Wazuh 5.0.0 standard space handles Windows EventChannel events, on the
+ * throwaway single-node stack of the engine workflow.
+ *
+ * The events in ci/windows-events.ts are synthetic: written by hand in the shape the 5.0.0 agent
+ * sends (EvtRenderEventXml, newlines replaced by spaces, src/logcollector/src/read_win_event_channel.c),
+ * with documentation addresses and made-up host and user names. No event comes from a real system.
+ *
+ * Part 1, queue and location: one Security and one Sysmon event go to /logtest/normalization on the
+ * standard space with every combination of queue (102 = 'f' WIN_EVT_MQ, 49 = '1' LOCALFILE_MQ, 1) and
+ * location ("EventChannel" as the agent sends it, "windows-eventlog" as engine-test sends it, a file path).
+ * Part 2, coverage: every event with queue 102 and location "EventChannel", then /logtest/detection
+ * against each standard Windows integration.
+ * Part 3, inventory: the standard Windows integrations with their decoders and rules, and the event IDs
+ * the rules select, so the Sysmon event IDs without a rule can be listed offline.
+ *
+ * Everything goes to $RUNNER_TEMP/windows-lab.json (or ./windows-lab.json); a summary goes to stdout.
+ * Environment: the same WAZUH_INDEXER_* variables as scripts/cm.ts.
+ */
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { EVENTS } from "./windows-events";
+
+const CM = "/_plugins/_content_manager";
+const BASE = process.env.WAZUH_INDEXER_URL!.replace(/\/$/, "");
+const AUTH =
+  "Basic " +
+  Buffer.from(`${process.env.WAZUH_INDEXER_USER}:${readFileSync(process.env.WAZUH_INDEXER_PASSWORD_FILE!, "utf8").trim()}`).toString("base64");
+const CA = readFileSync(process.env.WAZUH_INDEXER_CA!, "utf8");
+const OUT = join(process.env.RUNNER_TEMP ?? ".", "windows-lab.json");
+
+type Doc = Record<string, any>;
+
+async function api(method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
+  const res = await fetch(BASE + path, {
+    method,
+    headers: { Authorization: AUTH, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    tls: { ca: CA },
+  } as RequestInit);
+  const text = await res.text();
+  try {
+    return { status: res.status, json: JSON.parse(text) };
+  } catch {
+    return { status: res.status, json: text };
+  }
+}
+
+async function standardDocs(kind: string): Promise<Doc[]> {
+  const r = await api("POST", `/wazuh-threatintel-${kind}/_search`, { size: 10000, query: { term: { "space.name": "standard" } } });
+  if (r.status !== 200) throw new Error(`${kind}: HTTP ${r.status} ${JSON.stringify(r.json).slice(0, 500)}`);
+  return r.json.hits.hits.map((h: Doc) => h._source.document);
+}
+
+const pick = (o: any, p: string) => p.split(".").reduce((a, k) => (a == null ? undefined : a[k]), o);
+const FIELDS = ["event.dataset", "event.module", "event.code", "event.kind", "event.category", "event.action", "wazuh.integration.name", "wazuh.decoders", "host.name", "user.name", "process.executable", "process.command_line"];
+
+function summary(out: Doc): Doc {
+  const s: Doc = {};
+  for (const f of FIELDS) {
+    const v = pick(out, f);
+    if (v !== undefined) s[f] = v;
+  }
+  return s;
+}
+
+async function normalize(event: string, queue: number, location: string): Promise<Doc> {
+  const r = await api("POST", `${CM}/logtest/normalization`, { space: "standard", queue, location, event, trace_level: "ASSET_ONLY" });
+  const m = r.json?.message;
+  return {
+    http: r.status,
+    error: m?.error ?? (r.status !== 200 ? r.json : undefined),
+    output: m?.output,
+    traces: m?.asset_traces ?? m?.traces,
+    raw_message_keys: m && typeof m === "object" ? Object.keys(m) : undefined,
+  };
+}
+
+const result: Doc = { started: new Date().toISOString(), queueLocation: [], coverage: [], inventory: {} };
+
+// Part 3 first: the integration ids are needed for detection.
+const integrations = (await standardDocs("integrations")).filter((i) => /windows/i.test(i.metadata?.title ?? ""));
+const decoders = await standardDocs("decoders");
+const rules = await standardDocs("rules");
+const byId = (docs: Doc[]) => new Map(docs.map((d) => [d.id, d]));
+const decById = byId(decoders);
+const ruleById = byId(rules);
+console.log(`standard: ${decoders.length} decoders, ${rules.length} rules; Windows integrations: ${integrations.length}`);
+for (const i of integrations) {
+  const ruleDocs = (i.rules ?? []).map((id: string) => ruleById.get(id)).filter(Boolean);
+  const eventIds = new Set<string>();
+  for (const r of ruleDocs) {
+    const text = JSON.stringify(r.detection ?? r);
+    for (const m of text.matchAll(/"(?:event\.code|EventID|event_id|winlog\.event_id)[^"]*"\s*:\s*(\[[^\]]*\]|"[^"]*"|\d+)/g)) {
+      for (const n of m[1].matchAll(/\d+/g)) eventIds.add(n[0]);
+    }
+  }
+  result.inventory[i.metadata.title] = {
+    id: i.id,
+    decoders: (i.decoders ?? []).map((id: string) => decById.get(id) ?? { id, missing: true }),
+    rules: ruleDocs,
+    missingRules: (i.rules ?? []).filter((id: string) => !ruleById.has(id)),
+    ruleEventIds: [...eventIds].sort((a, b) => Number(a) - Number(b)),
+  };
+  console.log(`  ${i.metadata.title} ${i.id}: ${i.decoders?.length ?? 0} decoders, ${ruleDocs.length} rules, event ids in rules: ${[...eventIds].length}`);
+}
+
+console.log("\nPart 1: queue x location (standard space)");
+for (const ev of EVENTS.filter((e) => e.matrix)) {
+  for (const queue of [102, 49, 1]) {
+    for (const location of ["EventChannel", "windows-eventlog", "C:\\logs\\events.xml"]) {
+      const n = await normalize(ev.xml, queue, location);
+      const s = n.output ? summary(n.output) : {};
+      result.queueLocation.push({ event: ev.name, queue, location, ...n, summary: s });
+      console.log(`  ${ev.name} queue=${queue} location=${location}: HTTP ${n.http} ${n.error ? `error=${JSON.stringify(n.error).slice(0, 200)}` : JSON.stringify(s)}`);
+    }
+  }
+}
+
+console.log("\nPart 2: coverage, queue 102, location EventChannel");
+for (const ev of EVENTS) {
+  const n = await normalize(ev.xml, 102, "EventChannel");
+  const matches: Doc = {};
+  if (n.output && typeof n.output === "object") {
+    for (const [title, inv] of Object.entries<Doc>(result.inventory)) {
+      const d = await api("POST", `${CM}/logtest/detection`, { space: "standard", integration: inv.id, input: n.output });
+      const list = d.json?.message?.matches ?? [];
+      if (d.status !== 200 || d.json?.message?.status !== "success") matches[title] = { http: d.status, message: d.json?.message ?? d.json };
+      else if (list.length) matches[title] = list.map((m: Doc) => m.rule?.title ?? m.title);
+    }
+  }
+  result.coverage.push({ event: ev.name, expectation: ev.note, ...n, summary: n.output ? summary(n.output) : {}, matches });
+  console.log(`  ${ev.name}: ${JSON.stringify(n.output ? summary(n.output) : n.error).slice(0, 300)}`);
+  console.log(`    matches: ${JSON.stringify(matches).slice(0, 600)}`);
+}
+
+result.finished = new Date().toISOString();
+writeFileSync(OUT, JSON.stringify(result, null, 1));
+console.log(`\nwrote ${OUT}`);
