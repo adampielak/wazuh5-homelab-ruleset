@@ -12,9 +12,12 @@ const MIN_PAGE = 1000;
 const CASE_GUARD = /\bNOT\s+_exists_:wazuh\.case\.status\b/;
 
 /**
- * Painless source as tokens: comments dropped, string literals kept whole, words and single symbols.
+ * Painless source as tokens: comments dropped, string literals kept whole, words and operators.
  * Spacing outside literals does not matter; inside a literal every character counts.
  */
+/** Painless operators of two or more characters, longest first, so that `a++ + b` and `a + ++b` differ. */
+const OPERATORS = [">>>=", "===", "!==", ">>>", "<<=", ">>=", "==~", "==", "!=", "<=", ">=", "&&", "||", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>", "->", "::", "?.", "?:", "=~"];
+
 function tokens(source: string): string[] {
   const out: string[] = [];
   for (let i = 0; i < source.length; ) {
@@ -31,7 +34,11 @@ function tokens(source: string): string[] {
       const m = /^\w+/.exec(source.slice(i))![0];
       out.push(m);
       i += m.length;
-    } else out.push(source[i++]);
+    } else {
+      const op = OPERATORS.find((o) => source.startsWith(o, i)) ?? source[i];
+      out.push(op);
+      i += op.length;
+    }
   }
   return out;
 }

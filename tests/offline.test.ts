@@ -74,6 +74,8 @@ describe("rejected content", () => {
     // Spacing inside a string literal changes the script
     expect(monitorProblems(withSelector("params.n > 0 && params.label == 'a  b'", "params.n > 0 && params.label == 'a b'"))).toHaveLength(1);
     expect(monitorProblems(withSelector("params.n >= 5 // threshold", "params.n>=5"))).toEqual([]);
+    // Operators are whole tokens: a++ + b is not a + ++b
+    expect(monitorProblems(withSelector("int a = 1; int b = 1; return a++ + b >= 3;", "int a = 1; int b = 1; return a + ++b >= 3;"))).toHaveLength(1);
   });
   test("reduce_script with nested loops over states", () => {
     const reduce = (script: unknown) =>
