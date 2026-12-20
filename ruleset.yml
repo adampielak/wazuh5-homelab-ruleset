@@ -7,11 +7,16 @@ integrations:
   - proxmox-ve
   - linux-homelab
   - windows-homelab
+  - nginx-homelab
+# Standard space integrations the rules above read, and that ship disabled. Enabling is the only
+# change the standard space accepts; deploy turns them on.
+standard_enable:
+  - nginx
 policy:
   metadata:
     title: Custom space
     author: wazuh.blog
-    description: Homelab detection content for Wazuh 5 (MikroTik RouterOS, Proxmox VE, Linux, Windows).
+    description: Homelab detection content for Wazuh 5 (MikroTik RouterOS, Proxmox VE, Linux, Windows, nginx).
     documentation: https://github.com/adampielak/wazuh5-homelab-ruleset
     references:
       - https://documentation.wazuh.com/5.0/user-manual/data-analysis/detection-workflow.html

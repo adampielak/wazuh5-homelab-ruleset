@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: ["lab/nginx-*"]
-    paths: [ci/nginx-*, .github/workflows/nginx-lab.yml]
+    paths: [ci/nginx-*, integrations/nginx-homelab/**, tests/nginx-homelab/**, monitors/web-*, scripts/cm.ts, .github/workflows/nginx-lab.yml]
 
 permissions:
   contents: read
@@ -14,7 +14,7 @@ permissions:
 jobs:
   lab:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     env:
       SN: wazuh-docker/single-node
     steps:
@@ -46,7 +46,7 @@ jobs:
           sudo cat config/root-ca/certs/root-ca.pem > "$RUNNER_TEMP/root-ca.pem"
           sudo grep '^WAZUH_INDEXER_ADMIN_PASSWORD=' config/credentials/indexer.env | cut -d= -f2- > "$RUNNER_TEMP/admin-password"
           chmod 600 "$RUNNER_TEMP/admin-password"
-      - name: "Standard space: inventory, queue and location, decoding, detection"
+      - name: "Standard space and end to end"
         env:
           WAZUH_INDEXER_URL: https://wazuh.indexer:9200
           WAZUH_INDEXER_USER: admin

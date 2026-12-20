@@ -1,0 +1,55 @@
+metadata:
+  title: Encoded path traversal in URI - {{source.address}}
+  author: wazuh.blog
+  description: >-
+    An encoded ../ or ..\ step in the request line (%2e%2e%2f, ..%2f, %2e%2e/, the backslash forms,
+    double encoding %252e and the overlong UTF-8 %c0%ae). The standard rule "Path traversal
+    exploitation attempts" needs three encoded steps in a row or an /etc/ target, so a single
+    encoded step or two steps to another file pass it. A browser never sends an encoded dot-dot
+    segment for a normal link. With three or more steps both rules give a finding for the same
+    request. Literal ../ is left to the standard rule: nginx logs the request line as the client sent
+    it, and an unencoded ../ in a query string also appears in legitimate relative paths.
+  references:
+    - https://owasp.org/www-community/attacks/Path_Traversal
+    - https://attack.mitre.org/techniques/T1083/
+status: experimental
+level: medium
+enabled: true
+logsource:
+  product: nginx-homelab
+  category: webserver
+detection:
+  selection_web:
+    event.category: web
+    event.type: access
+  selection_encoded:
+    url.original|contains:
+      - "%2e%2e%2f"
+      - "%2E%2E%2F"
+      - "%2e%2e%5c"
+      - "%2E%2E%5C"
+      - "..%2f"
+      - "..%2F"
+      - "..%5c"
+      - "..%5C"
+      - "%2e%2e/"
+      - "%2E%2E/"
+      - "%252e%252e"
+      - "%252E%252E"
+      - "..%252f"
+      - "..%252F"
+      - "%c0%ae%c0%ae"
+      - "..%c0%af"
+  condition: selection_web and selection_encoded
+falsepositives:
+  - Applications that pass relative paths URL-encoded in a parameter; exclude them by url.path once seen.
+tags:
+  - attack.discovery
+  - attack.t1083
+mitre:
+  tactic:
+    id: [TA0007]
+    name: [Discovery]
+  technique:
+    id: [T1083]
+    name: [File and Directory Discovery]

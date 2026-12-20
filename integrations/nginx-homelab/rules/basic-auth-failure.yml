@@ -1,0 +1,39 @@
+metadata:
+  title: nginx basic authentication failure - {{source.ip}}
+  author: wazuh.blog
+  description: >-
+    auth_basic rejected a login: a known user with a wrong password ("password mismatch") or a user
+    name that is not in the password file ("was not found in"). nginx writes both to the error log at
+    level error; the access log only shows a 401, which a browser also gets before it asks for the
+    password. Needs the standard nginx integration enabled, which decodes the error log as
+    nginx.error. One failure is a typo; the monitor "Web: findings per source IP" counts findings per
+    address.
+  references:
+    - https://nginx.org/en/docs/http/ngx_http_auth_basic_module.html
+    - https://attack.mitre.org/techniques/T1110/
+status: experimental
+level: low
+enabled: true
+logsource:
+  product: nginx-homelab
+  category: webserver
+detection:
+  selection_source:
+    event.dataset: nginx.error
+  selection_message:
+    message|contains:
+      - ": password mismatch, client: "
+      - "\" was not found in \""
+  condition: selection_source and selection_message
+falsepositives:
+  - Users who mistype their password.
+tags:
+  - attack.credential-access
+  - attack.t1110
+mitre:
+  tactic:
+    id: [TA0006]
+    name: [Credential Access]
+  technique:
+    id: [T1110]
+    name: [Brute Force]

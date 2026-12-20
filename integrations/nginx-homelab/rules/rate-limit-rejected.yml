@@ -1,0 +1,40 @@
+metadata:
+  title: nginx rate limit rejected requests - {{source.ip}}
+  author: wazuh.blog
+  description: >-
+    limit_req or limit_conn turned a request away ("limiting requests, excess:", "limiting
+    connections by zone"). nginx writes one line per rejected request, at the level of
+    limit_req_log_level or limit_conn_log_level (default error); delayed requests ("delaying
+    request") and dry-run lines ("limiting requests, dry run") do not match. A flood therefore gives
+    one finding per rejected request: the monitor "Web: findings per source IP" counts them per
+    address. Needs the standard nginx integration enabled.
+  references:
+    - https://nginx.org/en/docs/http/ngx_http_limit_req_module.html
+    - https://nginx.org/en/docs/http/ngx_http_limit_conn_module.html
+    - https://attack.mitre.org/techniques/T1498/
+status: experimental
+level: low
+enabled: true
+logsource:
+  product: nginx-homelab
+  category: webserver
+detection:
+  selection_source:
+    event.dataset: nginx.error
+  selection_message:
+    message|startswith:
+      - "limiting requests, excess: "
+      - "limiting connections by zone "
+  condition: selection_source and selection_message
+falsepositives:
+  - Legitimate clients behind one NAT address, and limits set too low for real traffic.
+tags:
+  - attack.impact
+  - attack.t1498
+mitre:
+  tactic:
+    id: [TA0040]
+    name: [Impact]
+  technique:
+    id: [T1498]
+    name: [Network Denial of Service]

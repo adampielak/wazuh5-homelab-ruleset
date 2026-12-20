@@ -1,0 +1,34 @@
+metadata:
+  title: CONNECT request to a web server - {{source.address}}
+  author: wazuh.blog
+  description: >-
+    A CONNECT request in the access log. nginx is not a forward proxy and answers CONNECT with 400,
+    so the request itself does no harm; it shows a scanner looking for open proxies. Useful as a
+    low-level signal for the per-source threshold, not on its own.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc9110#name-connect
+    - https://attack.mitre.org/techniques/T1595/
+status: experimental
+level: low
+enabled: true
+logsource:
+  product: nginx-homelab
+  category: webserver
+detection:
+  selection:
+    event.category: web
+    event.type: access
+    http.request.method: CONNECT
+  condition: selection
+falsepositives:
+  - nginx built with a third-party forward proxy module.
+tags:
+  - attack.reconnaissance
+  - attack.t1595
+mitre:
+  tactic:
+    id: [TA0043]
+    name: [Reconnaissance]
+  technique:
+    id: [T1595]
+    name: [Active Scanning]

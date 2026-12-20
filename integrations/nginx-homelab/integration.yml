@@ -1,0 +1,19 @@
+metadata:
+  title: nginx-homelab
+  author: wazuh.blog
+  description: >-
+    Rules for nginx on top of what the Wazuh 5.0.0 standard space already decodes. No decoders of
+    its own. The access log in the combined format (and the nginx.org package format main) is
+    decoded by the standard apache-access decoder of the apache-http integration, which is enabled
+    by default and whose rules already cover SQL injection, three-level path traversal, XSS, .git/
+    probes, some scanner user agents and Shellshock on GET requests. These rules cover what those
+    leave out: encoded traversal of any depth, JNDI lookups outside URL paths, secret file probes and
+    secret files answered with 200, PHP files requested from upload directories and CONNECT
+    requests. The error log is decoded only after the standard nginx integration is enabled
+    (ruleset.yml standard_enable); the error log rules read its nginx.error events.
+  references:
+    - https://nginx.org/en/docs/http/ngx_http_log_module.html
+    - https://nginx.org/en/docs/ngx_core_module.html#error_log
+    - https://documentation.wazuh.com/5.0/user-manual/data-analysis/integration.html
+category: applications
+enabled: true

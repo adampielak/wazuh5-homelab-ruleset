@@ -10,6 +10,9 @@
  * Part 3, decoding: every event with queue 49 and the location of its file, full output and the
  * decoder trace.
  * Part 4, detection: every decoded event against every standard integration.
+ * Part 5, end to end: deploy and promote the repository content (which enables the standard nginx
+ * integration), the nginx-homelab detector and the Web monitors; every event through the manager's
+ * event socket; indexed events, findings and a monitor dry run.
  *
  * Output: $RUNNER_TEMP/nginx-lab.json (or ./nginx-lab.json); a summary goes to stdout.
  * Environment: the same WAZUH_INDEXER_* variables as scripts/cm.ts.
@@ -108,6 +111,104 @@ for (const ev of EVENTS) {
   result.detection.push({ event: ev.name, matches });
   console.log(`  ${ev.name}: ${JSON.stringify(n.output ? summary(n.output) : n.error).slice(0, 400)}`);
   console.log(`    matches: ${JSON.stringify(matches).slice(0, 500)}`);
+}
+
+// Part 5, end to end: the repository content on top of the standard space, as a manager runs it.
+// deploy (which also enables the standard nginx integration), promote draft and test, a detector
+// for nginx-homelab, the monitors; then every event goes through the manager's event socket, like
+// an agent's log line, and the lab reads what reached wazuh-events-v5-applications and which
+// findings (standard apache-http detector and the custom one) came out of it.
+console.log("\nPart 5: end to end");
+const ROOT = join(import.meta.dir, "..");
+const MANAGER = process.env.LAB_MANAGER_CONTAINER ?? "single-node-wazuh.manager";
+function run(cmd: string[], stdin?: string, check = true): string {
+  const p = Bun.spawnSync(cmd, { cwd: ROOT, stdin: stdin === undefined ? "ignore" : Buffer.from(stdin), stdout: "pipe", stderr: "pipe" });
+  const out = p.stdout.toString() + p.stderr.toString();
+  if (check && p.exitCode !== 0) throw new Error(`${cmd.join(" ")} -> exit ${p.exitCode}\n${out}`);
+  return out;
+}
+const e2e: Doc = { steps: [] };
+result.e2e = e2e;
+for (const args of [["deploy", "nginx-homelab"], ["promote", "draft"], ["test", "nginx-homelab"], ["promote", "test"], ["detector", "nginx-homelab"], ["monitor", "web-findings-per-source.json", "web-errors-per-source.json"]]) {
+  const t = Date.now();
+  const p = Bun.spawnSync(["bun", "scripts/cm.ts", ...args], { cwd: ROOT, stdout: "pipe", stderr: "pipe" });
+  const out = p.stdout.toString() + p.stderr.toString();
+  e2e.steps.push({ args, exit: p.exitCode, seconds: (Date.now() - t) / 1000, out: out.slice(-6000) });
+  console.log(`  cm.ts ${args.join(" ")}: exit ${p.exitCode}, ${((Date.now() - t) / 1000).toFixed(1)} s`);
+  if (args[0] === "test") console.log(out.split("\n").filter((l) => /^FAIL|^  |passed/.test(l)).join("\n"));
+  else if (p.exitCode !== 0) throw new Error(`cm.ts ${args.join(" ")}:\n${out}`);
+}
+
+// The standard nginx integration is enabled now: how long until logtest decodes the error log as
+// nginx.error, and what the error and main-format lines look like then.
+const probeErr = EVENTS.find((e) => e.name === "error-open-failed")!;
+const enabledAt = Date.now();
+for (;;) {
+  const n = await normalize(probeErr.line, 49, locationOf("error"), "NONE");
+  if (pick(n.output, "event.dataset") === "nginx.error") { e2e.nginxErrorDecodedAfterSeconds = (Date.now() - enabledAt) / 1000; break; }
+  if (Date.now() - enabledAt > 600_000) { e2e.nginxErrorDecodedAfterSeconds = null; break; }
+  await Bun.sleep(5000);
+}
+console.log(`  error log decoded as nginx.error ${e2e.nginxErrorDecodedAfterSeconds} s after the enable call (polled after the cm.ts steps)`);
+e2e.decodingEnabled = [];
+for (const ev of EVENTS.filter((e) => e.kind === "error" || e.name.startsWith("main-format"))) {
+  const n = await normalize(ev.line, 49, locationOf(ev.kind));
+  e2e.decodingEnabled.push({ event: ev.name, ...n });
+  console.log(`  ${ev.name}: ${JSON.stringify(n.output ? summary(n.output) : n.error).slice(0, 400)}`);
+}
+
+// Ingest. A burst of 60 404 answers to one address feeds the 4xx monitor.
+const FIND = "find / \\( -path /proc -o -path /sys \\) -prune -o -type s";
+const socket = run(["docker", "exec", MANAGER, "sh", "-c", `${FIND} -name engine-ingest-http.sock -print 2>/dev/null | head -1`]).trim();
+if (!socket) throw new Error("engine-ingest-http.sock not found in the manager container");
+const burst = Array.from({ length: 60 }, (_, i) => ({ name: `burst-404-${i}`, kind: "access" as const, note: "4xx burst", line: `198.51.100.40 - - [20/Dec/2026:10:16:${String(i).padStart(2, "0")} +0000] "GET /wp-admin/x${i}.php HTTP/1.1" 404 153 "-" "Mozilla/5.0"` }));
+const sent = [...EVENTS, ...burst];
+const ingestStart = Date.now();
+for (const ev of sent) {
+  const body = `H {"wazuh":{"agent":{"id":"001","name":"lab-nginx"}}}\nE 1:${locationOf(ev.kind)}:${ev.line}\n`;
+  const code = run(["docker", "exec", "-i", MANAGER, "curl", "-sS", "-o", "/dev/null", "-w", "%{http_code}", "--unix-socket", socket,
+    "-X", "POST", "http://localhost/events/enriched", "--data-binary", "@-"], body).trim();
+  if (code !== "200") throw new Error(`ingest ${ev.name}: ${code}`);
+}
+console.log(`  ingested ${sent.length} lines in ${((Date.now() - ingestStart) / 1000).toFixed(1)} s; waiting 300 s for indexing and detector runs`);
+await Bun.sleep(300_000);
+
+async function all(index: string): Promise<Doc[]> {
+  await api("POST", `/${index}/_refresh`);
+  const r = await api("POST", `/${index}/_search`, { size: 2000, query: { match_all: {} } });
+  if (r.status === 404) return [];
+  if (r.status !== 200) throw new Error(`${index}: ${r.status} ${JSON.stringify(r.json).slice(0, 500)}`);
+  return r.json.hits.hits.map((h: Doc) => ({ _index: h._index, ...h._source }));
+}
+const events = await all("wazuh-events-v5-*");
+const findings = await all("wazuh-findings-v5-*");
+e2e.indexCounts = Object.fromEntries([...events, ...findings].reduce((m, d) => m.set(d._index, (m.get(d._index) ?? 0) + 1), new Map<string, number>()));
+e2e.sampleEvent = events.find((d) => pick(d, "event.original")?.includes("/blog/wazuh-5/"));
+e2e.sampleFinding = findings[0];
+const byOriginal = (docs: Doc[], line: string) => docs.filter((d) => pick(d, "event.original") === line);
+const det = await api("POST", "/_plugins/_security_analytics/detectors/_search", { size: 100, query: { match_all: {} } });
+e2e.detectors = (det.json?.hits?.hits ?? []).map((h: Doc) => ({ name: h._source?.name, type: h._source?.detector_type, enabled: h._source?.enabled,
+  indices: h._source?.inputs?.[0]?.detector_input?.indices, custom: h._source?.inputs?.[0]?.detector_input?.custom_rules?.length, prepackaged: h._source?.inputs?.[0]?.detector_input?.pre_packaged_rules?.length }));
+console.log(`  indices: ${JSON.stringify(e2e.indexCounts)}`);
+console.log(`  detectors: ${JSON.stringify(e2e.detectors.filter((d: Doc) => /apache|nginx/.test(d.name ?? "")))}`);
+e2e.events = EVENTS.map((ev) => {
+  const ix = byOriginal(events, ev.line);
+  const f = byOriginal(findings, ev.line);
+  const row = { event: ev.name, indexed: ix.map((d) => `${d._index}:${pick(d, "event.dataset")}`), findings: f.map((d) => pick(d, "wazuh.rule.title") ?? pick(d, "rule.title")) };
+  console.log(`  ${ev.name}: ${JSON.stringify(row.indexed)} ${JSON.stringify(row.findings)}`);
+  return row;
+});
+e2e.burstIndexed = burst.filter((b) => byOriginal(events, b.line).length).length;
+
+// Monitors: a dry run now, over the events and findings above.
+const mons = await api("POST", "/_plugins/_alerting/monitors/_search", { size: 20, query: { prefix: { "monitor.name.keyword": "Web: " } } });
+e2e.monitors = [];
+for (const h of mons.json?.hits?.hits ?? []) {
+  const r = await api("POST", `/_plugins/_alerting/monitors/${h._id}/_execute?dryrun=true`);
+  const tr = Object.values(r.json?.trigger_results ?? {}) as Doc[];
+  const buckets = tr.flatMap((t) => Object.values(t.agg_result_buckets ?? {}) as Doc[]).map((b) => ({ key: b.bucket_keys ?? b.bucket?.key, n: b.bucket?.doc_count }));
+  e2e.monitors.push({ name: h._source?.name, http: r.status, error: r.json?.error ?? r.json?.input_results?.error, buckets });
+  console.log(`  monitor ${h._source?.name}: HTTP ${r.status} ${JSON.stringify(buckets)} ${r.json?.input_results?.error ?? ""}`);
 }
 
 result.finished = new Date().toISOString();
