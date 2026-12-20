@@ -6,8 +6,10 @@ metadata:
     encodings) in the user agent, the referrer or the request line. Scanners still send these to
     every web server, nginx included, hoping a Java application behind the proxy logs the header.
     The standard apache-http rules look for JNDIExploit server paths and other Java payloads in the
-    URL only, so a lookup in a header gives no finding there. A finding says the request was sent,
-    not that a Java application behind nginx evaluated it.
+    URL only, so a lookup in a header gives no finding there. Sigma contains is case-sensitive in
+    Wazuh 5.0.0 (${JNDI: does not match ${jndi:), and Log4j reads the lookup name without regard to
+    case, so the rule uses |re with character classes; |re matches anywhere in the value. A finding
+    says the request was sent, not that a Java application behind nginx evaluated it.
   references:
     - https://logging.apache.org/log4j/2.x/security.html
     - https://nvd.nist.gov/vuln/detail/CVE-2021-44228
@@ -23,21 +25,11 @@ detection:
     event.category: web
     event.type: access
   selection_ua:
-    user_agent.original|contains:
-      - "${jndi:"
-      - "${${"
+    user_agent.original|re: "[$][{]([jJ][nN][dD][iI]:|[$][{])"
   selection_referrer:
-    http.request.referrer|contains:
-      - "${jndi:"
-      - "${${"
+    http.request.referrer|re: "[$][{]([jJ][nN][dD][iI]:|[$][{])"
   selection_url:
-    url.original|contains:
-      - "${jndi:"
-      - "${${"
-      - "%24%7Bjndi"
-      - "%24%7bjndi"
-      - "%24%7B%24%7B"
-      - "%24%7b%24%7b"
+    url.original|re: "([$][{]|%24%7[bB])([jJ][nN][dD][iI]|[$][{]|%24%7[bB])"
   condition: selection_web and (selection_ua or selection_referrer or selection_url)
 falsepositives:
   - Security scanners you run yourself; exclude their source addresses.

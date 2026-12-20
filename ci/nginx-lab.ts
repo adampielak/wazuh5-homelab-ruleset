@@ -171,8 +171,22 @@ for (const ev of sent) {
     "-X", "POST", "http://localhost/events/enriched", "--data-binary", "@-"], body).trim();
   if (code !== "200") throw new Error(`ingest ${ev.name}: ${code}`);
 }
-console.log(`  ingested ${sent.length} lines in ${((Date.now() - ingestStart) / 1000).toFixed(1)} s; waiting 300 s for indexing and detector runs`);
-await Bun.sleep(300_000);
+console.log(`  ingested ${sent.length} lines in ${((Date.now() - ingestStart) / 1000).toFixed(1)} s`);
+
+// Monitors: a dry run 170 s after the ingest, so the 4xx burst is still inside the 5 minute window
+// and the detectors (2 minute schedule) have written findings. The raw trigger and input results are
+// kept, the bucket shapes differ between bucket-level monitor versions.
+await Bun.sleep(Math.max(0, 170_000 - (Date.now() - ingestStart)));
+const mons = await api("POST", "/_plugins/_alerting/monitors/_search", { size: 20, query: { prefix: { "monitor.name.keyword": "Web: " } } });
+e2e.monitors = [];
+for (const h of mons.json?.hits?.hits ?? []) {
+  const r = await api("POST", `/_plugins/_alerting/monitors/${h._id}/_execute?dryrun=true`);
+  e2e.monitors.push({ name: h._source?.name, http: r.status, secondsAfterIngest: (Date.now() - ingestStart) / 1000,
+    trigger_results: r.json?.trigger_results, input_results: r.json?.input_results, error: r.json?.error });
+  console.log(`  monitor ${h._source?.name}: HTTP ${r.status} ${JSON.stringify(r.json?.trigger_results ?? r.json).slice(0, 1500)}`);
+}
+console.log("  waiting until 300 s after the ingest for indexing and detector runs");
+await Bun.sleep(Math.max(0, 300_000 - (Date.now() - ingestStart)));
 
 async function all(index: string): Promise<Doc[]> {
   await api("POST", `/${index}/_refresh`);
@@ -201,16 +215,46 @@ e2e.events = EVENTS.map((ev) => {
 });
 e2e.burstIndexed = burst.filter((b) => byOriginal(events, b.line).length).length;
 
-// Monitors: a dry run now, over the events and findings above.
-const mons = await api("POST", "/_plugins/_alerting/monitors/_search", { size: 20, query: { prefix: { "monitor.name.keyword": "Web: " } } });
-e2e.monitors = [];
-for (const h of mons.json?.hits?.hits ?? []) {
-  const r = await api("POST", `/_plugins/_alerting/monitors/${h._id}/_execute?dryrun=true`);
-  const tr = Object.values(r.json?.trigger_results ?? {}) as Doc[];
-  const buckets = tr.flatMap((t) => Object.values(t.agg_result_buckets ?? {}) as Doc[]).map((b) => ({ key: b.bucket_keys ?? b.bucket?.key, n: b.bucket?.doc_count }));
-  e2e.monitors.push({ name: h._source?.name, http: r.status, error: r.json?.error ?? r.json?.input_results?.error, buckets });
-  console.log(`  monitor ${h._source?.name}: HTTP ${r.status} ${JSON.stringify(buckets)} ${r.json?.input_results?.error ?? ""}`);
+// Error log lines decode as nginx.error in logtest right after the enable, but none of them was
+// indexed in run 3. Send one uniquely marked error line per minute and look for each in every
+// events index until 12 minutes after the enable; if none is indexed, restart the manager once and
+// probe again.
+async function errorProbe(label: string, until: number, sock: string): Promise<boolean> {
+for (let i = 0; Date.now() < until || i < 2; i++) {
+  const marker = `probe${i}x${Date.now()}`;
+  const line = `2026/12/20 10:17:00 [error] 1234#1234: *9${i} open() "/usr/share/nginx/html/${marker}" failed (2: No such file or directory), client: 192.0.2.77, server: example.test, request: "GET /${marker} HTTP/1.1", host: "example.test"`;
+  const body = `H {"wazuh":{"agent":{"id":"001","name":"lab-nginx"}}}\nE 1:${locationOf("error")}:${line}\n`;
+  const sentAt = Date.now();
+  run(["docker", "exec", "-i", MANAGER, "curl", "-sS", "-o", "/dev/null", "--unix-socket", sock, "-X", "POST", "http://localhost/events/enriched", "--data-binary", "@-"], body);
+  await Bun.sleep(45_000);
+  await api("POST", "/wazuh-events-v5-*/_refresh");
+  const r = await api("POST", "/wazuh-events-v5-*/_search", { size: 5, query: { wildcard: { "event.original": `*${marker}*` } } });
+  const hits = (r.json?.hits?.hits ?? []).map((h: Doc) => `${h._index}:${pick(h._source, "event.dataset")}`);
+  const row = { phase: label, probe: i, secondsAfterEnable: Math.round((sentAt - enabledAt) / 1000), indexed: hits };
+  e2e.errorIndexProbe.push(row);
+  console.log(`  error probe ${JSON.stringify(row)}`);
+  if (hits.length) return true;
+  await Bun.sleep(15_000);
 }
+return false;
+}
+e2e.errorIndexProbe = [];
+e2e.errorIndexedWithoutRestart = await errorProbe("after enable", enabledAt + 720_000, socket);
+if (!e2e.errorIndexedWithoutRestart) {
+  // Not indexed 12 minutes after the enable: restart the manager once and probe again.
+  run(["docker", "restart", MANAGER]);
+  const restartAt = Date.now();
+  let sock2 = "";
+  while (!sock2 && Date.now() - restartAt < 300_000) {
+    await Bun.sleep(10_000);
+    try { sock2 = run(["docker", "exec", MANAGER, "sh", "-c", `${FIND} -name engine-ingest-http.sock -print 2>/dev/null | head -1`]).trim(); } catch { sock2 = ""; }
+  }
+  await Bun.sleep(30_000);
+  e2e.managerRestartSeconds = (Date.now() - restartAt) / 1000;
+  e2e.errorIndexedAfterRestart = sock2 ? await errorProbe("after manager restart", Date.now() + 180_000, sock2) : null;
+}
+console.log(`  error log indexed without restart: ${e2e.errorIndexedWithoutRestart}, after restart: ${e2e.errorIndexedAfterRestart}`);
+
 } catch (e) {
   result.e2eError = String((e as Error)?.stack ?? e);
   console.error(`Part 5 failed: ${result.e2eError}`);
