@@ -78,10 +78,13 @@ function setVersion(v: "A" | "B"): void {
   }
 }
 
-const socket = run([
-  "docker", "exec", MANAGER, "sh", "-c", "find / -xdev -name engine-ingest-http.sock -type s 2>/dev/null | head -1",
-]).trim();
-if (!socket) throw new Error("engine-ingest-http.sock not found in the manager container");
+// Volumes are separate mounts, so no -xdev.
+const FIND = "find / \\( -path /proc -o -path /sys \\) -prune -o -type s";
+const socket = run(["docker", "exec", MANAGER, "sh", "-c", `${FIND} -name engine-ingest-http.sock -print 2>/dev/null | head -1`]).trim();
+if (!socket) {
+  const all = run(["docker", "exec", MANAGER, "sh", "-c", `${FIND} -print 2>/dev/null`]);
+  throw new Error(`engine-ingest-http.sock not found in the manager container; sockets:\n${all}`);
+}
 run(["docker", "exec", MANAGER, "sh", "-c", "command -v curl"]);
 console.log(`event socket: ${socket}`);
 
@@ -154,7 +157,7 @@ async function measure(op: string, expect: string, start: number): Promise<numbe
 function managerLog(): string {
   return run([
     "docker", "exec", MANAGER, "sh", "-c",
-    "f=$(find / -xdev -name 'wazuh-manager.log' -o -xdev -name 'ossec.log' 2>/dev/null | head -1); [ -n \"$f\" ] && grep -E 'CMSync|CM::Sync' \"$f\" | tail -n 40 || echo 'no manager log file'",
+    "f=$(find / \\( -path /proc -o -path /sys \\) -prune -o \\( -name 'wazuh-manager.log' -o -name 'ossec.log' \\) -type f -print 2>/dev/null | head -1); [ -n \"$f\" ] && grep -E 'CMSync|CM::Sync' \"$f\" | tail -n 40 || echo 'no manager log file'",
   ]);
 }
 
