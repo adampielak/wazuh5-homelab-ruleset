@@ -6,7 +6,8 @@ metadata:
     Windows folder or Program Files, or is under any Temp folder. Microsoft recommends watching for
     exactly this in the Security 4697 event ("Service File Name" not in %windir% or Program Files);
     7045 sits in the System log, which the Wazuh agent reads by default, and needs no audit policy.
-    The standard space has no rule for 7045.
+    The standard space has no rule for 7045. The folder patterns are anchored at the start (an optional
+    leading quote allowed), so C:\Users\x\Windows\ does not pass as the Windows folder.
   references:
     - https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4697
     - https://attack.mitre.org/techniques/T1543/003/
@@ -22,12 +23,12 @@ detection:
     event.code: "7045"
   filter_system:
     process.executable|re:
-      - ".*[cC]:.[wW][iI][nN][dD][oO][wW][sS]..*"
-      - ".*%[sS][yY][sS][tT][eE][mM][rR][oO][oO][tT]%.*"
-      - ".*%[wW][iI][nN][dD][iI][rR]%.*"
-      - ".[sS][yY][sS][tT][eE][mM][rR][oO][oO][tT]..*"
-      - "[sS][yY][sS][tT][eE][mM]32..*"
-      - ".*[cC]:.[pP][rR][oO][gG][rR][aA][mM].[fF][iI][lL][eE][sS].*"
+      - "^.?[cC]:.[wW][iI][nN][dD][oO][wW][sS]..*$"
+      - "^.?%[sS][yY][sS][tT][eE][mM][rR][oO][oO][tT]%.*$"
+      - "^.?%[wW][iI][nN][dD][iI][rR]%.*$"
+      - "^.[sS][yY][sS][tT][eE][mM][rR][oO][oO][tT]..*$"
+      - "^[sS][yY][sS][tT][eE][mM]32..*$"
+      - "^.?[cC]:.[pP][rR][oO][gG][rR][aA][mM].[fF][iI][lL][eE][sS].*$"
   selection_temp:
     process.executable|re: ".*.[tT][eE][mM][pP]..*"
   condition: selection and (selection_temp or not filter_system)

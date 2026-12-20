@@ -3,8 +3,10 @@ metadata:
   author: wazuh.blog
   description: >-
     powershell.exe or pwsh.exe started with -EncodedCommand or a short form of it (-e, -ec as listed
-    for pwsh, and the prefixes -en to -encodedcommand). The command is Base64 of UTF-16LE text, so
-    nothing in the command line says what it does. Reads Sysmon 1 and Security 4688 (4688 carries
+    for pwsh, and the prefixes -en to -encodedcommand). Wazuh 5.0.0 matches |re anywhere in the
+    value, so each pattern is anchored with ^ and $; without them -ExecutionPolicy matches -e.
+    The command is Base64 of UTF-16LE text, so nothing in the command line says what it does.
+    Reads Sysmon 1 and Security 4688 (4688 carries
     the command line only when "Include command line in process creation events" is on). The
     standard Sysmon and 4688 rules name specific tools; none of them matches an encoded command.
   references:
@@ -25,14 +27,14 @@ detection:
     event.action: started
   selection_name:
     process.name|re:
-      - "[pP][oO][wW][eE][rR][sS][hH][eE][lL][lL].[eE][xX][eE]"
-      - "[pP][wW][sS][hH].[eE][xX][eE]"
+      - "^[pP][oO][wW][eE][rR][sS][hH][eE][lL][lL].[eE][xX][eE]$"
+      - "^[pP][wW][sS][hH].[eE][xX][eE]$"
   selection_pe:
     process.pe.original_file_name|re:
-      - "[pP][oO][wW][eE][rR][sS][hH][eE][lL][lL].[eE][xX][eE]"
-      - "[pP][wW][sS][hH].[dD][lL][lL]"
+      - "^[pP][oO][wW][eE][rR][sS][hH][eE][lL][lL].[eE][xX][eE]$"
+      - "^[pP][wW][sS][hH].[dD][lL][lL]$"
   selection_encoded:
-    process.args|re: "-[eE]([cC]|[nN]([cC]([oO]([dD]([eE]([dD]([cC]([oO]([mM]([mM]([aA]([nN]([dD])?)?)?)?)?)?)?)?)?)?)?)?)?"
+    process.args|re: "^-[eE]([cC]|[nN]([cC]([oO]([dD]([eE]([dD]([cC]([oO]([mM]([mM]([aA]([nN]([dD])?)?)?)?)?)?)?)?)?)?)?)?)?$"
   condition: selection_source and (selection_name or selection_pe) and selection_encoded
 falsepositives:
   - Management and deployment tools that pass scripts as -EncodedCommand to avoid quoting problems;
