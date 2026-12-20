@@ -255,6 +255,15 @@ All examples use documentation addresses (RFC 5737) and made-up names.
   `[^a-zA-Z0-9._]` instead of a backslash: `C:\WindowsOld\` does not count as the Windows folder,
   but `C:\Windows Old\` and `C:\Windows-old\` still do, and a file name such as
   `temp-helper.exe` counts as a Temp folder.
+- Sigma `contains` is case-sensitive in the detector: `${JNDI:` gives no finding for a
+  `${jndi:` list ([run 50632367285](https://github.com/adampielak/wazuh5-homelab-ruleset/actions/runs/50632367285)).
+  Use `|re` with character classes such as `[jJ][nN][dD][iI]` where the attacker controls case.
+- In the nginx lab the standard `nginx` integration, once enabled, decodes the error log as
+  `nginx.error` in logtest, but no error line reached any `wazuh-events-v5-*` index within
+  15 minutes of the enable, nor after a manager restart
+  ([run 50633965559](https://github.com/adampielak/wazuh5-homelab-ruleset/actions/runs/50633965559)).
+  Cause unknown. The error-log rules of `nginx-homelab` pass the logtest suite only; check for
+  `event.dataset: nginx.error` documents before relying on them.
 - The indexer accepts only fields defined in the Wazuh Common Schema templates
   (`dynamic: strict_allow_templates`), so decoders map to existing fields only.
 - Events that reach the manager before it loads newly promoted content are decoded by the old
