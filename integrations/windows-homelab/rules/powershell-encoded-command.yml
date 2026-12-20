@@ -3,8 +3,11 @@ metadata:
   author: wazuh.blog
   description: >-
     powershell.exe or pwsh.exe started with -EncodedCommand or a short form of it (-e, -ec as listed
-    for pwsh, and the prefixes -en to -encodedcommand). Wazuh 5.0.0 matches |re anywhere in the
-    value, so each pattern is anchored with ^ and $; without them -ExecutionPolicy matches -e.
+    for pwsh, and the prefixes -en to -encodedcommand). The pwsh parser also takes / or any dash
+    (en dash, em dash) as the switch character and a doubled dash such as --enc, so the pattern
+    accepts any non-alphanumeric first character and an optional second dash. Wazuh 5.0.0 matches
+    |re anywhere in the value, so each pattern is anchored with ^ and $; without them
+    -ExecutionPolicy matches -e.
     The command is Base64 of UTF-16LE text, so nothing in the command line says what it does.
     Reads Sysmon 1 and Security 4688 (4688 carries
     the command line only when "Include command line in process creation events" is on). The
@@ -12,6 +15,7 @@ metadata:
   references:
     - https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_pwsh
     - https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_powershell_exe
+    - https://github.com/PowerShell/PowerShell/blob/v7.7.1/src/Microsoft.PowerShell.ConsoleHost/host/msh/CommandLineParameterParser.cs
     - https://attack.mitre.org/techniques/T1059/001/
 status: experimental
 level: high
@@ -34,7 +38,7 @@ detection:
       - "^[pP][oO][wW][eE][rR][sS][hH][eE][lL][lL].[eE][xX][eE]$"
       - "^[pP][wW][sS][hH].[dD][lL][lL]$"
   selection_encoded:
-    process.args|re: "^-[eE]([cC]|[nN]([cC]([oO]([dD]([eE]([dD]([cC]([oO]([mM]([mM]([aA]([nN]([dD])?)?)?)?)?)?)?)?)?)?)?)?)?$"
+    process.args|re: "^[^a-zA-Z0-9]-?[eE]([cC]|[nN]([cC]([oO]([dD]([eE]([dD]([cC]([oO]([mM]([mM]([aA]([nN]([dD])?)?)?)?)?)?)?)?)?)?)?)?)?$"
   condition: selection_source and (selection_name or selection_pe) and selection_encoded
 falsepositives:
   - Management and deployment tools that pass scripts as -EncodedCommand to avoid quoting problems;
