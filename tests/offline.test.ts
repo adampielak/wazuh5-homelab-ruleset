@@ -71,6 +71,9 @@ describe("rejected content", () => {
     expect(monitorProblems(withSelector("params.n  >=  5", "params.n >= 5"))).toEqual([]);
     const t = "params.n >= params.threshold";
     expect(monitorProblems(withSelector({ source: t, params: { threshold: 5 } }, { source: t, params: { threshold: 3 } }))).toHaveLength(1);
+    // Spacing inside a string literal changes the script
+    expect(monitorProblems(withSelector("params.n > 0 && params.label == 'a  b'", "params.n > 0 && params.label == 'a b'"))).toHaveLength(1);
+    expect(monitorProblems(withSelector("params.n >= 5 // threshold", "params.n>=5"))).toEqual([]);
   });
   test("reduce_script with nested loops over states", () => {
     const reduce = (script: unknown) =>
@@ -79,6 +82,10 @@ describe("rejected content", () => {
     expect(monitorProblems(reduce({ source: "for (a in states) { if (a == null) { continue } for (b in states) { } }" }))).toHaveLength(1);
     expect(monitorProblems(reduce("for (s in states) { } for (s in states) { }"))).toEqual([]);
     expect(monitorProblems(reduce("for (s in states) { } for (x in all) { }"))).toEqual([]);
+    // Comments and string literals are not code
+    expect(monitorProblems(reduce("for (s in states) { /* in states */ } return 0;"))).toEqual([]);
+    expect(monitorProblems(reduce("for (s in states) { String marker = '}'; for (t in states) {} } return 0;"))).toHaveLength(1);
+    expect(monitorProblems(reduce("for (s in states) { String x = 'for (t in states) {'; } return 0;"))).toEqual([]);
   });
   test("composite aggregation with small pages", () => {
     expect(monitorProblems(bucket({ composite: {} }))).toHaveLength(1);

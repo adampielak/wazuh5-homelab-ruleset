@@ -11,10 +11,35 @@ const MIN_PAGE = 1000;
 /** Fields that only change with the case, so a query on them cannot match an untouched finding. */
 const CASE_GUARD = /\bNOT\s+_exists_:wazuh\.case\.status\b/;
 
-/** A script is a string or an object with source, lang and params; whitespace in the source does not matter. */
+/**
+ * Painless source as tokens: comments dropped, string literals kept whole, words and single symbols.
+ * Spacing outside literals does not matter; inside a literal every character counts.
+ */
+function tokens(source: string): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < source.length; ) {
+    const ch = source[i];
+    if (/\s/.test(ch)) i++;
+    else if (source.startsWith("//", i)) i = source.indexOf("\n", i) < 0 ? source.length : source.indexOf("\n", i);
+    else if (source.startsWith("/*", i)) i = source.indexOf("*/", i + 2) < 0 ? source.length : source.indexOf("*/", i + 2) + 2;
+    else if (ch === "'" || ch === '"') {
+      let j = i + 1;
+      while (j < source.length && source[j] !== ch) j += source[j] === "\\" ? 2 : 1;
+      out.push(source.slice(i, j + 1));
+      i = j + 1;
+    } else if (/\w/.test(ch)) {
+      const m = /^\w+/.exec(source.slice(i))![0];
+      out.push(m);
+      i += m.length;
+    } else out.push(source[i++]);
+  }
+  return out;
+}
+
+/** A script is a string or an object with source, lang and params. */
 function script(s: unknown): { source: string; lang: string; params: unknown } {
   const o: Doc = typeof s === "string" ? { source: s } : (s ?? {});
-  return { source: String(o.source ?? "").replace(/\s+/g, " ").trim(), lang: o.lang ?? "painless", params: o.params ?? {} };
+  return { source: tokens(String(o.source ?? "")).join(" "), lang: o.lang ?? "painless", params: o.params ?? {} };
 }
 
 /** JSON with sorted object keys, so that key order does not make two values differ. */
@@ -24,13 +49,20 @@ function canonical(v: unknown): string {
   return JSON.stringify(v);
 }
 
+/** Start of a loop header `for (x in states)` at token i. */
+function statesLoop(t: string[], i: number): boolean {
+  return t[i] === "for" && t[i + 1] === "(" && /^\w+$/.test(t[i + 2] ?? "") && t[i + 3] === "in" && t[i + 4] === "states" && t[i + 5] === ")";
+}
+
 /** True when a loop over states sits inside the body of another loop over states. */
 function nestedStatesLoop(source: string): boolean {
-  const head = /for\s*\(\s*\w+\s+in\s+states\s*\)\s*\{/g;
-  for (let m; (m = head.exec(source)); ) {
-    let depth = 1, i = m.index + m[0].length;
-    for (; i < source.length && depth; i++) depth += source[i] === "{" ? 1 : source[i] === "}" ? -1 : 0;
-    if (/\bin\s+states\b/.test(source.slice(m.index + m[0].length, i))) return true;
+  const t = tokens(source);
+  for (let i = 0; i < t.length; i++) {
+    if (!statesLoop(t, i) || t[i + 6] !== "{") continue;
+    for (let j = i + 7, depth = 1; j < t.length && depth; j++) {
+      depth += t[j] === "{" ? 1 : t[j] === "}" ? -1 : 0;
+      if (depth && statesLoop(t, j)) return true;
+    }
   }
   return false;
 }
