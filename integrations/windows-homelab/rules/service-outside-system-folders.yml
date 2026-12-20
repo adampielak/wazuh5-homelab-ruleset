@@ -6,7 +6,9 @@ metadata:
     Windows folder or Program Files, or is under any Temp folder. Microsoft recommends watching for
     exactly this in the Security 4697 event ("Service File Name" not in %windir% or Program Files);
     7045 sits in the System log, which the Wazuh agent reads by default, and needs no audit policy.
-    The standard space has no rule for 7045. The folder patterns are anchored at the start (an optional
+    The standard normalized-host rule "System service installed" reports every 7045 at low; this rule
+    raises the suspicious ones to high. The standard windows-security rule on 4697 needs the audit
+    policy and checks a fixed list of writable folders. The folder patterns are anchored at the start (an optional
     leading quote allowed), so C:\Users\x\Windows\ does not pass as the Windows folder.
   references:
     - https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4697
