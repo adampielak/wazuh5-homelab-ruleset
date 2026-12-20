@@ -48,9 +48,10 @@ const AUTH =
   ).toString("base64");
 const CA = process.env.WAZUH_INDEXER_CA ? readFileSync(process.env.WAZUH_INDEXER_CA, "utf8") : undefined;
 
-async function api(method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
+async function api(method: string, path: string, body?: unknown, timeoutMs?: number): Promise<{ status: number; json: any }> {
   const res = await fetch(BASE + path, {
     method,
+    signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
     headers: { Authorization: AUTH, "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
     tls: CA ? { ca: CA } : undefined,
@@ -231,11 +232,14 @@ async function test(args: string[]) {
           engineError = n.message?.error?.message ?? n.message?.error;
           const d = await must("POST", `${CM}/logtest/detection`, { space: "test", integration: integ.id, input: out });
           matches = d.message?.matches ?? [];
+          if (!engineError && d.message?.status !== "success") engineError = `detection ${JSON.stringify(d.message)}`;
         } else {
           const r = await must("POST", `${CM}/logtest`, { space: "test", integration: integ.id, ...raw });
           out = r.message?.normalization?.output ?? r.normalization?.output ?? {};
           matches = r.message?.detection?.matches ?? r.detection?.matches ?? [];
           engineError = r.message?.normalization?.error?.message ?? r.message?.normalization?.error;
+          const det = r.message?.detection;
+          if (!engineError && det?.status !== "success") engineError = `detection ${JSON.stringify(det)}`;
         }
         const titles = matches.map((m) => m.rule?.title ?? m.title);
         const errors: string[] = engineError ? [`engine: ${typeof engineError === "string" ? engineError : JSON.stringify(engineError)}`] : [];
@@ -365,31 +369,33 @@ async function alertMapping() {
  * Until then logtest answers "The 'standard' environment does not exist."
  */
 async function wait(seconds = 900) {
+  if (!Number.isFinite(seconds) || seconds <= 0) throw new Error(`wait: invalid number of seconds ${seconds}`);
   const end = Date.now() + seconds * 1000;
+  const left = () => Math.max(1, Math.min(30_000, end - Date.now()));
+  const call = (path: string, body: unknown) =>
+    api("POST", path, body, left()).catch((e) => ({ status: 0, json: { message: String((e as Error).message ?? e) } }));
   let last = "";
   while (Date.now() < end) {
     const state: string[] = [];
     for (const [kind, space] of [["policies", "draft"], ["decoders", "standard"]]) {
-      const r = await api("POST", `/wazuh-threatintel-${kind}/_count`, { query: { term: { "space.name": space } } }).catch(
-        (e) => ({ status: 0, json: String(e) }),
-      );
-      state.push(`${kind}/${space}: ${r.status === 200 ? r.json.count : "HTTP " + r.status}`);
+      const r = await call(`/wazuh-threatintel-${kind}/_count`, { query: { term: { "space.name": space } } });
+      state.push(`${kind}/${space}: ${r.status === 200 ? r.json.count : `HTTP ${r.status} ${JSON.stringify(r.json?.message ?? r.json)}`}`);
     }
-    const probe = await api("POST", `${CM}/logtest/normalization`, {
+    const probe = await call(`${CM}/logtest/normalization`, {
       space: "standard",
       queue: 49,
       location: "/var/log/syslog",
       event: "ci readiness probe",
       trace_level: "NONE",
-    }).catch((e) => ({ status: 0, json: String(e) }));
+    });
     const m = probe.json?.message;
-    const err = m?.error?.message ?? m?.error ?? (typeof m === "string" ? m : undefined);
-    state.push(`engine/standard: ${probe.status === 200 && !err ? "loaded" : `HTTP ${probe.status} ${typeof err === "string" ? err : JSON.stringify(err)}`}`);
+    const loaded = probe.status === 200 && m?.output && typeof m.output === "object" && !m.error;
+    state.push(`engine/standard: ${loaded ? "loaded" : `HTTP ${probe.status} ${typeof m === "string" ? m : JSON.stringify(m?.error ?? m)}`}`);
     const line = state.join(", ");
     if (line !== last) console.log(line);
     last = line;
     if (state.every((s) => /: ([1-9]\d*|loaded)$/.test(s))) return;
-    await Bun.sleep(10_000);
+    await Bun.sleep(Math.min(10_000, Math.max(0, end - Date.now())));
   }
   throw new Error(`Content Manager not ready after ${seconds}s (${last})`);
 }

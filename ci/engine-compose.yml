@@ -1,6 +1,9 @@
-# Overrides for wazuh-docker single-node in CI: publish the indexer on loopback so that
-# scripts/cm.ts can reach the Content Manager API, and use a 1 GB heap.
+# Overrides for wazuh-docker single-node in CI: publish only the indexer, on loopback, so that
+# scripts/cm.ts can reach the Content Manager API; the manager ports stay unpublished (no agents
+# connect in CI). The indexer gets a 1 GB heap.
 services:
+  wazuh.manager:
+    ports: !reset []
   wazuh.indexer:
     ports:
       - "127.0.0.1:9200:9200"

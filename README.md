@@ -177,7 +177,8 @@ The `engine` workflow (`.github/workflows/engine.yml`) evaluates them. On every 
 touches `integrations/`, `tests/`, `ruleset.yml`, `scripts/cm.ts` or `ci/`, it starts the Wazuh
 indexer and manager 5.0.0 from [wazuh-docker](https://github.com/wazuh/wazuh-docker) (single-node,
 without the dashboard) on a GitHub-hosted runner, then runs `cm.ts wait`, `deploy`, `promote draft`
-and `test`. Content goes no further than the test space. A run takes about two minutes. A fresh
+and `test`. Content goes no further than the test space. The first green run took about two minutes
+([run 50564420150](https://github.com/adampielak/wazuh5-homelab-ruleset/actions/runs/50564420150)). A fresh
 indexer loads the standard space into the engine about half a minute after the standard decoders
 are indexed; before that, logtest answers `The 'standard' environment does not exist.`, which is
 what `cm.ts wait` waits out. A decoder the engine rejects fails `deploy` with the engine's message;
