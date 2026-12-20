@@ -110,10 +110,14 @@ function sendProbe(op: string): Probe {
 async function lookup(index: string, ps: Probe[]): Promise<Map<string, any>> {
   const found = new Map<string, any>();
   if (!ps.length) return found;
-  const r = await api("POST", `/${index}/_search`, {
-    size: 500,
-    query: { terms: { "orchestrator.resource.name": ps.map((p) => p.name) } },
-  });
+  const body = { size: 500, query: { terms: { "orchestrator.resource.name": ps.map((p) => p.name) } } };
+  let r = await api("POST", `/${index}/_search`, body);
+  // 429 is the indexer's circuit breaker; a probe sent meanwhile is only looked up later.
+  for (let i = 0; r.status === 429 && i < 6; i++) {
+    console.log(`  ${index} search -> 429, retry in 10 s`);
+    await Bun.sleep(10_000);
+    r = await api("POST", `/${index}/_search`, body);
+  }
   if (r.status === 404) return found;
   if (r.status !== 200) throw new Error(`${index} search -> ${r.status} ${JSON.stringify(r.json).slice(0, 500)}`);
   for (const h of r.json.hits.hits) found.set(h._source?.orchestrator?.resource?.name, h._source);

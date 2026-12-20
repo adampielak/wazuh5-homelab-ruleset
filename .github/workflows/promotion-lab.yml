@@ -45,7 +45,11 @@ jobs:
         working-directory: ${{ env.SN }}
         run: |
           echo "127.0.0.1 wazuh.indexer" | sudo tee -a /etc/hosts
-          docker compose -f docker-compose.yml -f "$GITHUB_WORKSPACE/ci/engine-compose.yml" up -d --wait --wait-timeout 600 wazuh.indexer wazuh.manager
+          # The lab runs for over 20 minutes. About 5 minutes after start the manager downloads the IOC
+          # lists, and with the 1 GB heap of the engine job the indexer's parent circuit breaker then
+          # rejects searches with 429 (run 50574572735). A larger heap for the lab only.
+          printf 'services:\n  wazuh.indexer:\n    environment:\n      - OPENSEARCH_JAVA_OPTS=-Xms3g -Xmx3g\n' > "$RUNNER_TEMP/lab-heap.yml"
+          docker compose -f docker-compose.yml -f "$GITHUB_WORKSPACE/ci/engine-compose.yml" -f "$RUNNER_TEMP/lab-heap.yml" up -d --wait --wait-timeout 600 wazuh.indexer wazuh.manager
           sudo cat config/root-ca/certs/root-ca.pem > "$RUNNER_TEMP/root-ca.pem"
           sudo grep '^WAZUH_INDEXER_ADMIN_PASSWORD=' config/credentials/indexer.env | cut -d= -f2- > "$RUNNER_TEMP/admin-password"
           chmod 600 "$RUNNER_TEMP/admin-password"
