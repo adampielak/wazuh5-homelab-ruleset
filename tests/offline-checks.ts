@@ -11,6 +11,30 @@ const MIN_PAGE = 1000;
 /** Fields that only change with the case, so a query on them cannot match an untouched finding. */
 const CASE_GUARD = /\bNOT\s+_exists_:wazuh\.case\.status\b/;
 
+/** A script is a string or an object with source, lang and params; whitespace in the source does not matter. */
+function script(s: unknown): { source: string; lang: string; params: unknown } {
+  const o: Doc = typeof s === "string" ? { source: s } : (s ?? {});
+  return { source: String(o.source ?? "").replace(/\s+/g, " ").trim(), lang: o.lang ?? "painless", params: o.params ?? {} };
+}
+
+/** JSON with sorted object keys, so that key order does not make two values differ. */
+function canonical(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
+  if (v && typeof v === "object") return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical((v as Doc)[k])}`).join(",")}}`;
+  return JSON.stringify(v);
+}
+
+/** True when a loop over states sits inside the body of another loop over states. */
+function nestedStatesLoop(source: string): boolean {
+  const head = /for\s*\(\s*\w+\s+in\s+states\s*\)\s*\{/g;
+  for (let m; (m = head.exec(source)); ) {
+    let depth = 1, i = m.index + m[0].length;
+    for (; i < source.length && depth; i++) depth += source[i] === "{" ? 1 : source[i] === "}" ? -1 : 0;
+    if (/\bin\s+states\b/.test(source.slice(m.index + m[0].length, i))) return true;
+  }
+  return false;
+}
+
 export function monitorProblems(m: Doc): string[] {
   const out: string[] = [];
   if (m.monitor_type === "bucket_level_monitor") {
@@ -26,17 +50,19 @@ export function monitorProblems(m: Doc): string[] {
         // A bucket_selector drops the buckets the trigger never sees: the same threshold must be in both places
         for (const [name, sub] of Object.entries<Doc>(aggs[parent]?.aggs ?? aggs[parent]?.aggregations ?? {})) {
           const sel = sub.bucket_selector;
-          if (sel && JSON.stringify(sel.buckets_path) === JSON.stringify(condition.buckets_path) && String(sel.script?.source ?? sel.script) !== String(condition.script?.source))
-            out.push(`bucket_selector ${name} and the trigger use different conditions: ${sel.script?.source ?? sel.script} vs ${condition.script?.source}`);
+          if (!sel || canonical(sel.buckets_path) !== canonical(condition.buckets_path)) continue;
+          if (canonical(script(sel.script)) !== canonical(script(condition.script)))
+            out.push(`bucket_selector ${name} and the trigger need the same script, lang and params: ${canonical(script(sel.script))} vs ${canonical(script(condition.script))}`);
         }
       }
-      // A reduce_script that walks states inside a loop over states compares every pair of events
-      // and fails the whole search at the Painless loop limit (about 1,000,000 statements)
+      // Guard against the first version of login-after-failures: a loop over states inside a loop over states
+      // compares every pair of events and fails the whole search at the Painless loop limit (about 1,000,000
+      // statements). Other quadratic scripts are not detected.
       const visit = (node: unknown): void => {
         if (!node || typeof node !== "object") return;
         const reduce = (node as Doc).scripted_metric?.reduce_script;
-        if (typeof reduce === "string" && (reduce.match(/\bin\s+states\b/g) ?? []).length > 1)
-          out.push("reduce_script loops over states more than once: nested loops hit the Painless loop limit");
+        if (reduce !== undefined && nestedStatesLoop(script(reduce).source))
+          out.push("reduce_script loops over states inside a loop over states: such scripts hit the Painless loop limit, sort the lists and walk them once");
         Object.values(node as Doc).forEach(visit);
       };
       visit(aggs);

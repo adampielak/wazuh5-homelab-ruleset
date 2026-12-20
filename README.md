@@ -127,11 +127,12 @@ first version compared every login with every failure. Painless stops a script a
 loop statements, so at about 1000 failures and 1000 logins of one address the whole search failed:
 the monitor reported an input error with an empty message, created no alert, and no other address
 got an alert in that run either. `reproducers/loop-limit.ts` shows both scripts on the same events.
-The sorted version still keeps the time of every failure and login of an address from the window in
-memory.
+The loop limit applies to the sorted version too, but its loops grow with the number of events of an
+address, not with their product. It still keeps the time of every failure and login of an address from
+the window in memory.
 
 The threshold `params.n >= 5` is in two places: the `bucket_selector` that drops addresses below it
-and the trigger. Change both together; `bun test` rejects a monitor where they differ.
+and the trigger. Change both together; `bun test` rejects a monitor where the two scripts differ.
 
 Keep `size` of the `composite` aggregations at 1000 or more. Every page of a monitor is one compilation
 of a script template, and OpenSearch allows 75 of them in 5 minutes for all monitors of a node. Above
