@@ -37,7 +37,8 @@ const OUT = join(process.env.RUNNER_TEMP ?? ".", "windows-lab.json");
 
 type Doc = Record<string, any>;
 
-async function api(method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
+// The indexer answers 429 when its circuit breaker trips; wait and retry instead of recording a gap.
+async function api(method: string, path: string, body?: unknown, attempt = 0): Promise<{ status: number; json: any }> {
   const res = await fetch(BASE + path, {
     method,
     headers: { Authorization: AUTH, "Content-Type": "application/json" },
@@ -45,6 +46,10 @@ async function api(method: string, path: string, body?: unknown): Promise<{ stat
     tls: { ca: CA },
   } as RequestInit);
   const text = await res.text();
+  if (res.status === 429 && attempt < 8) {
+    await Bun.sleep(2000 * (attempt + 1));
+    return api(method, path, body, attempt + 1);
+  }
   try {
     return { status: res.status, json: JSON.parse(text) };
   } catch {
