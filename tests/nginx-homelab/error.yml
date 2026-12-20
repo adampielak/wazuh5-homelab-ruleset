@@ -1,0 +1,48 @@
+# nginx error log lines as the agent reads them from /var/log/nginx/error.log, decoded by the standard
+# nginx integration (nginx-error), which ruleset.yml standard_enable turns on, then evaluated against
+# the nginx-homelab rules. Lines are synthetic (ci/nginx-events.ts); the message texts are the ones in
+# the nginx sources (ngx_http_auth_basic_module.c, ngx_http_limit_req_module.c).
+decode_space: standard
+queue: 49
+location: /var/log/nginx/error.log
+cases:
+  - name: "auth_basic password mismatch"
+    event: "2026/12/20 10:15:30 [error] 1234#1234: *57 user \"admin\": password mismatch, client: 198.51.100.16, server: www.example.test, request: \"GET /admin/ HTTP/1.1\", host: \"www.example.test\""
+    expect:
+      event.dataset: "nginx.error"
+      source.ip: "198.51.100.16"
+      log.level: "error"
+    rules:
+      - "nginx basic authentication failure - {{source.ip}}"
+  - name: "auth_basic unknown user"
+    event: "2026/12/20 10:15:30 [error] 1234#1234: *57 user \"root\" was not found in \"/etc/nginx/.htpasswd\", client: 198.51.100.16, server: www.example.test, request: \"GET /admin/ HTTP/1.1\", host: \"www.example.test\""
+    rules:
+      - "nginx basic authentication failure - {{source.ip}}"
+  - name: "limit_req rejected a request"
+    event: "2026/12/20 10:15:30 [error] 1234#1234: *57 limiting requests, excess: 10.520 by zone \"perip\", client: 198.51.100.17, server: www.example.test, request: \"GET /login HTTP/1.1\", host: \"www.example.test\""
+    expect:
+      source.ip: "198.51.100.17"
+    rules:
+      - "nginx rate limit rejected requests - {{source.ip}}"
+  - name: "ModSecurity intervention"
+    event: "2026/12/20 10:15:30 [error] 1234#1234: *57 [client 198.51.100.7] ModSecurity: Access denied with code 403 (phase 2). Matched \"Operator `Ge' with parameter `5' against variable `TX:ANOMALY_SCORE' (Value: `5' ) [file \"/etc/nginx/modsec/coreruleset/rules/REQUEST-949-BLOCKING-EVALUATION.conf\"] [line \"81\"] [id \"949110\"] [rev \"\"] [msg \"Inbound Anomaly Score Exceeded (Total Score: 5)\"] [data \"\"] [severity \"2\"] [ver \"OWASP_CRS/4.10.0\"] [maturity \"0\"] [accuracy \"0\"] [tag \"anomaly-evaluation\"] [hostname \"192.0.2.1\"] [uri \"/products\"] [unique_id \"173469333012.345678\"] [ref \"\"], client: 198.51.100.7, server: www.example.test, request: \"GET /products?id=1%27%20UNION%20SELECT HTTP/1.1\", host: \"www.example.test\""
+    rules:
+      - "ModSecurity denied a request in nginx - {{source.ip}}"
+  - name: "open() failed for a missing file"
+    event: "2026/12/20 10:15:30 [error] 1234#1234: *57 open() \"/usr/share/nginx/html/.env\" failed (2: No such file or directory), client: 198.51.100.10, server: www.example.test, request: \"GET /.env HTTP/1.1\", host: \"www.example.test\""
+    expect:
+      event.dataset: "nginx.error"
+    rules: []
+  - name: "upstream connection refused"
+    event: "2026/12/20 10:15:30 [error] 1234#1234: *57 connect() failed (111: Connection refused) while connecting to upstream, client: 203.0.113.10, server: www.example.test, request: \"GET /api/ HTTP/1.1\", upstream: \"http://127.0.0.1:8080/api/\", host: \"www.example.test\""
+    rules: []
+  - name: "TLS handshake failure at level info"
+    event: "2026/12/20 10:15:30 [info] 1234#1234: *58 SSL_do_handshake() failed (SSL: error:0A00006C:SSL routines::bad key share) while SSL handshaking, client: 198.51.100.18, server: 0.0.0.0:443"
+    expect:
+      log.level: "info"
+    rules: []
+  - name: "unknown directive at startup"
+    event: "2026/12/20 10:15:30 [emerg] 1201#1201: unknown directive \"servr_name\" in /etc/nginx/sites-enabled/default:3"
+    expect:
+      log.level: "emerg"
+    rules: []

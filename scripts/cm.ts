@@ -18,7 +18,8 @@
  *   WAZUH_INDEXER_CA      CA certificate of the indexer (PEM)
  *
  * Layout (see README.md):
- *   ruleset.yml                       space settings: root decoder, policy metadata, integration order
+ *   ruleset.yml                       space settings: root decoder, policy metadata, integration order,
+ *                                     standard integrations to enable (standard_enable)
  *   integrations/<name>/integration.yml
  *   integrations/<name>/decoders/*.yml   one decoder per file
  *   integrations/<name>/kvdbs/*.yml      one KVDB per file
@@ -184,6 +185,23 @@ async function deploy(args: string[]) {
     },
   });
   console.log(`policy draft: root decoder ${rs.root_decoder} (${root.id})`);
+
+  // Standard integrations the rules read that ship disabled; enabled is the only field the
+  // standard space lets a user change (stored as a user override, kept across CTI updates).
+  const wanted: string[] = rs.standard_enable ?? [];
+  if (wanted.length) {
+    const std = await spaceDocs("integrations", "standard");
+    for (const title of wanted) {
+      const i = std.find((d) => d.metadata?.title === title);
+      if (!i) throw new Error(`standard integration ${title} not found`);
+      if (i.enabled === true) {
+        console.log(`standard ${title}: already enabled`);
+        continue;
+      }
+      await must("PUT", `${CM}/integrations/${i.id}`, { resource: { enabled: true } });
+      console.log(`standard ${title}: enabled (${i.id})`);
+    }
+  }
 }
 
 async function promote(space: string) {

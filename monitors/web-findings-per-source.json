@@ -1,0 +1,48 @@
+{
+  "type": "monitor",
+  "monitor_type": "bucket_level_monitor",
+  "name": "Web: findings per source IP",
+  "enabled": true,
+  "schedule": { "period": { "interval": 5, "unit": "MINUTES" } },
+  "inputs": [
+    {
+      "search": {
+        "indices": ["wazuh-findings-v5-applications"],
+        "query": {
+          "size": 0,
+          "query": {
+            "bool": {
+              "filter": [
+                { "range": { "@timestamp": { "gte": "{{period_end}}||-10m", "lte": "{{period_end}}", "format": "epoch_millis" } } },
+                { "exists": { "field": "source.ip" } }
+              ]
+            }
+          },
+          "aggregations": {
+            "by_source": {
+              "composite": { "size": 1000, "sources": [{ "source_ip": { "terms": { "field": "source.ip" } } }] },
+              "aggs": {
+                "titles": { "terms": { "field": "wazuh.rule.title", "size": 10 } },
+                "over": { "bucket_selector": { "buckets_path": { "n": "_count" }, "script": "params.n >= 5" } }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "bucket_level_trigger": {
+        "name": "5 or more web findings from one address in 10 minutes",
+        "severity": "2",
+        "condition": {
+          "buckets_path": { "n": "_count" },
+          "parent_bucket_path": "by_source",
+          "script": { "source": "params.n >= 5", "lang": "painless" }
+        },
+        "actions": []
+      }
+    }
+  ]
+}

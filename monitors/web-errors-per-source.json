@@ -1,0 +1,51 @@
+{
+  "type": "monitor",
+  "monitor_type": "bucket_level_monitor",
+  "name": "Web: 4xx responses per source IP",
+  "enabled": true,
+  "schedule": { "period": { "interval": 5, "unit": "MINUTES" } },
+  "inputs": [
+    {
+      "search": {
+        "indices": ["wazuh-events-v5-applications"],
+        "query": {
+          "size": 0,
+          "query": {
+            "bool": {
+              "filter": [
+                { "range": { "@timestamp": { "gte": "{{period_end}}||-5m", "lte": "{{period_end}}", "format": "epoch_millis" } } },
+                { "term": { "event.category": "web" } },
+                { "term": { "event.type": "access" } },
+                { "range": { "http.response.status_code": { "gte": 400, "lt": 500 } } },
+                { "exists": { "field": "source.ip" } }
+              ]
+            }
+          },
+          "aggregations": {
+            "by_source": {
+              "composite": { "size": 1000, "sources": [{ "source_ip": { "terms": { "field": "source.ip" } } }] },
+              "aggs": {
+                "paths": { "cardinality": { "field": "url.path" } },
+                "over": { "bucket_selector": { "buckets_path": { "n": "_count" }, "script": "params.n >= 50" } }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "bucket_level_trigger": {
+        "name": "50 or more 4xx responses to one address in 5 minutes",
+        "severity": "3",
+        "condition": {
+          "buckets_path": { "n": "_count" },
+          "parent_bucket_path": "by_source",
+          "script": { "source": "params.n >= 50", "lang": "painless" }
+        },
+        "actions": []
+      }
+    }
+  ]
+}

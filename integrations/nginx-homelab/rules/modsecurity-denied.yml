@@ -1,0 +1,37 @@
+metadata:
+  title: ModSecurity denied a request in nginx - {{source.ip}}
+  author: wazuh.blog
+  description: >-
+    The ModSecurity-nginx connector writes each intervention to the nginx error log; "ModSecurity:
+    Access denied" means the WAF blocked the request (with the OWASP CRS usually through the anomaly
+    score rule 949110). The standard modsecurity integration is disabled by default and decodes the
+    ModSecurity audit log, not these error log lines, so this rule reads the nginx.error event and
+    matches the message text only. The [id] and [msg] parts stay in message.
+  references:
+    - https://github.com/owasp-modsecurity/ModSecurity-nginx
+    - https://coreruleset.org/docs/
+    - https://attack.mitre.org/techniques/T1190/
+status: experimental
+level: medium
+enabled: true
+logsource:
+  product: nginx-homelab
+  category: webserver
+detection:
+  selection_source:
+    event.dataset: nginx.error
+  selection_message:
+    message|contains: "ModSecurity: Access denied"
+  condition: selection_source and selection_message
+falsepositives:
+  - CRS false positives on legitimate requests; tune the CRS, not this rule.
+tags:
+  - attack.initial-access
+  - attack.t1190
+mitre:
+  tactic:
+    id: [TA0001]
+    name: [Initial Access]
+  technique:
+    id: [T1190]
+    name: [Exploit Public-Facing Application]

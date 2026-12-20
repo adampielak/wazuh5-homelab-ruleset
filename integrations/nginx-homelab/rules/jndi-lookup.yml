@@ -1,0 +1,47 @@
+metadata:
+  title: JNDI lookup string in an HTTP request - {{source.address}}
+  author: wazuh.blog
+  description: >-
+    A Log4j lookup (${jndi:...}, a nested ${${...}} lookup that hides the keyword, or their URL
+    encodings) in the user agent, the referrer or the request line. Scanners still send these to
+    every web server, nginx included, hoping a Java application behind the proxy logs the header.
+    The standard apache-http rules look for JNDIExploit server paths and other Java payloads in the
+    URL only, so a lookup in a header gives no finding there. Sigma contains is case-sensitive in
+    Wazuh 5.0.0 (${JNDI: does not match ${jndi:), and Log4j reads the lookup name without regard to
+    case (Interpolator lowercases the prefix), so the rule uses |re with character classes; |re
+    matches anywhere in the value. A finding says the request was sent,
+    not that a Java application behind nginx evaluated it.
+  references:
+    - https://logging.apache.org/log4j/2.x/security.html
+    - https://github.com/apache/logging-log4j2/blob/rel/2.14.1/log4j-core/src/main/java/org/apache/logging/log4j/core/lookup/Interpolator.java
+    - https://nvd.nist.gov/vuln/detail/CVE-2021-44228
+    - https://attack.mitre.org/techniques/T1190/
+status: experimental
+level: high
+enabled: true
+logsource:
+  product: nginx-homelab
+  category: webserver
+detection:
+  selection_web:
+    event.category: web
+    event.type: access
+  selection_ua:
+    user_agent.original|re: "[$][{]([jJ][nN][dD][iI]:|[$][{])"
+  selection_referrer:
+    http.request.referrer|re: "[$][{]([jJ][nN][dD][iI]:|[$][{])"
+  selection_url:
+    url.original|re: "([$][{]|%24%7[bB])([jJ][nN][dD][iI]|[$][{]|%24%7[bB])"
+  condition: selection_web and (selection_ua or selection_referrer or selection_url)
+falsepositives:
+  - Security scanners you run yourself; exclude their source addresses.
+tags:
+  - attack.initial-access
+  - attack.t1190
+mitre:
+  tactic:
+    id: [TA0001]
+    name: [Initial Access]
+  technique:
+    id: [T1190]
+    name: [Exploit Public-Facing Application]

@@ -1,0 +1,47 @@
+metadata:
+  title: PHP file requested from an upload directory - {{source.address}}
+  author: wazuh.blog
+  description: >-
+    A request for a .php, .phtml or .phar file under an /uploads/ or /upload/ folder. Upload folders
+    hold user files; a PHP file there is the usual sign of a web shell placed through an upload form.
+    Whether nginx passed it to PHP depends on the location blocks; a 404 or 403 means it did not run,
+    a 200 that it probably did. Upload handlers such as /upload.php sit outside these folders and do
+    not match.
+  references:
+    - https://owasp.org/www-community/vulnerabilities/Unrestricted_File_Upload
+    - https://attack.mitre.org/techniques/T1505/003/
+status: experimental
+level: high
+enabled: true
+logsource:
+  product: nginx-homelab
+  category: webserver
+detection:
+  selection_web:
+    event.category: web
+    event.type: access
+  selection_dir:
+    url.path|contains:
+      - /uploads/
+      - /upload/
+  selection_ext:
+    url.path|endswith:
+      - .php
+      - .phtml
+      - .phar
+  condition: selection_web and selection_dir and selection_ext
+falsepositives:
+  - Applications that keep PHP code in a folder named upload (some upload libraries ship one); exclude that path.
+tags:
+  - attack.persistence
+  - attack.t1505.003
+mitre:
+  tactic:
+    id: [TA0003]
+    name: [Persistence]
+  technique:
+    id: [T1505]
+    name: [Server Software Component]
+  subtechnique:
+    id: [T1505.003]
+    name: [Web Shell]

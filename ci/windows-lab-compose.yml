@@ -1,4 +1,4 @@
-# Applied after ci/engine-compose.yml in the windows-lab workflow only: the lab sends ~1,500 logtest
+# Applied after ci/engine-compose.yml in the windows-lab and nginx-lab workflows: a lab sends ~1,500 logtest
 # requests while the manager runs IOC::Sync, and a 1 GB heap trips the parent circuit breaker (HTTP 429).
 services:
   wazuh.indexer:
