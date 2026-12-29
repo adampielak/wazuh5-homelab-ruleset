@@ -200,7 +200,7 @@ decode the event with the Wazuh standard space first and then evaluate this inte
 the result, which is how `linux-homelab` is tested against the vendor decoders.
 
 `bun test` needs no installation. It checks the monitors and rules for the mistakes listed in this file
-(a `terms` aggregation, small `composite` pages, a doc-level query without the case condition, a space in `|re`, a rule without
+(a `terms` aggregation, small `composite` pages, a doc-level query without the case condition, a space or slash in `|re`, a rule without
 a matching test) and runs `cases.ts` against a fake indexer. It does not evaluate decoders or rules.
 
 The `engine` workflow (`.github/workflows/engine.yml`) evaluates them. On every pull request that
@@ -259,13 +259,17 @@ All examples use documentation addresses (RFC 5737) and made-up names.
 
 - Sigma aggregation (`count() by`, `count(*)`) fails in the custom space: thresholds are Alerting
   monitors instead of rules.
-- In a Sigma `|re` pattern a space becomes the literal `_ws_` and `\/` breaks the `/.../`
-  delimiter, so the rule silently never matches. Write spaces and slashes as `.`.
+- In a Sigma `|re` pattern a slash never matches, whether written as `/`, `\/` or `[/]`, and the rule
+  fails silently. Write it as `.` or as the range `[.-0]`, which covers `.`, `/` and `0`. A space does
+  match: the backend turns it into `_ws_` and the detector's keyword normalizer turns it back. An
+  earlier version of this file said that a space never matches; that was wrong. The rules here still
+  write a space as `.`, which also works, and `bun test` keeps asking for it
+  ([details](https://wazuh.blog/en/blog/wazuh-5-custom-ruleset/)).
 - A Sigma `|re` pattern matches anywhere in the value: `-[eE]` matches `-ExecutionPolicy`, and the
   standard rule pattern for `dism.exe` matches `notdism.exe` and `dism.exe.bak`
   ([run 50621333881](https://github.com/adampielak/wazuh5-homelab-ruleset/actions/runs/50621333881)).
   Anchor patterns with `^` and `$`.
-- Because of the two limits above, the Windows lab rules bound a folder name with
+- The Windows lab rules avoid a backslash in `|re` and bound a folder name with
   `[^a-zA-Z0-9._]` instead of a backslash: `C:\WindowsOld\` does not count as the Windows folder,
   but `C:\Windows Old\` and `C:\Windows-old\` still do, and a file name such as
   `temp-helper.exe` counts as a Temp folder.
